@@ -2,16 +2,11 @@
 #
 # release.sh - Build release variants of frank-idtech1
 #
-# Creates UF2 files for each board variant (M1, M2, Z0, TW).
-# M1/M2: 504 MHz CPU, 100 MHz PSRAM, 66 MHz Flash.
-# Z0 (Waveshare RP2350-PiZero): 504 MHz CPU, 133 MHz PSRAM, 66 MHz Flash,
-# USB keyboard/mouse on its "PIO-USB" socket.
-# TW (UKTailwind Pico Computer 3): 504 MHz CPU, 133 MHz PSRAM, 66 MHz Flash,
-# USB keyboard/mouse on its four-port hub.
-# USB HID and PS/2 keyboard/mouse supported.
+# Creates UF2 files for every frank-sdk board with a picture (M1 M2 NX FZ FN
+# Z0 PC TW AF), each output it has (HDMI; VGA on M1/M2/PC, both back-ends on
+# M2/PC; composite on M2), overclocked and not.
 #
-# Output format: frank-idtech1_B_A_BB.uf2
-#   B  = Board variant (m1, m2, z0 or tw)
+# Output format: frank-idtech1_<board>_<output>_<MHz>_A_BB.uf2
 #   A  = Major version
 #   BB = Minor version (zero-padded)
 #
@@ -99,13 +94,15 @@ echo "$MAJOR $MINOR" > "$VERSION_FILE"
 RELEASE_DIR="$SCRIPT_DIR/release"
 mkdir -p "$RELEASE_DIR"
 
-# Build configurations: "BOARD CPU_SPEED PSRAM_SPEED FLASH_SPEED"
-CONFIGS=(
-    "M1 504 100 66"
-    "M2 504 100 66"
-    "Z0 504 133 66"
-    "TW 504 133 66"
-)
+# Build configurations: "BOARD OUTPUT OVERCLOCK [VGA_BACKEND]". OVERCLOCK ON:
+# 504 MHz (FZ 378); OFF: 378 MHz (252 where PIO HDMI or FZ). Composite runs
+# at 504 MHz only. VGA: hstx (DispHSTX, GPIO12-19) and pio (any pins).
+CONFIGS=()
+for oc in ON OFF; do
+    for b in M1 M2 NX FZ FN Z0 PC TW AF; do CONFIGS+=("$b hdmi $oc"); done
+    CONFIGS+=("M2 vga $oc hstx" "M2 vga $oc pio" "PC vga $oc hstx" "PC vga $oc pio" "M1 vga $oc pio")
+done
+CONFIGS+=("M2 composite ON")
 
 BUILD_COUNT=0
 TOTAL_BUILDS=${#CONFIGS[@]}
@@ -115,40 +112,26 @@ echo -e "${YELLOW}Building $TOTAL_BUILDS firmware variants...${NC}"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 for config in "${CONFIGS[@]}"; do
-    read -r BOARD CPU PSRAM FLASH <<< "$config"
-
+    read -r BOARD OUT OC BACKEND <<< "$config"
     BUILD_COUNT=$((BUILD_COUNT + 1))
-
-    # Output filename
-    BOARD_LC=$(echo "$BOARD" | tr '[:upper:]' '[:lower:]')
-    OUTPUT_NAME="frank-idtech1_${BOARD_LC}_${VERSION}.uf2"
+    EXTRA=()
+    [[ -n "$BACKEND" ]] && EXTRA=(-DFRANK_VGA_BACKEND="$BACKEND")
 
     echo ""
-    echo -e "${CYAN}[$BUILD_COUNT/$TOTAL_BUILDS] Building: $OUTPUT_NAME${NC}"
-    echo -e "  Board: $BOARD | CPU: ${CPU} MHz | PSRAM: ${PSRAM} MHz | Flash: ${FLASH} MHz"
+    echo -e "${CYAN}[$BUILD_COUNT/$TOTAL_BUILDS] $BOARD $OUT overclock=$OC $BACKEND${NC}"
 
-    # Clean and create build directory
     rm -rf build
-    mkdir build
-    cd build
-
-    # Configure with CMake (USB HID enabled for keyboard/mouse support)
-    cmake .. -DBOARD_VARIANT="$BOARD" -DCPU_SPEED="$CPU" -DPSRAM_SPEED="$PSRAM" -DFLASH_SPEED="$FLASH" -DUSB_HID_ENABLED=1 > /dev/null 2>&1
-
-    # Build
-    if make -j8 > /dev/null 2>&1; then
-        # Copy UF2 to release directory
-        if [[ -f "frank-idtech1.uf2" ]]; then
-            cp "frank-idtech1.uf2" "$RELEASE_DIR/$OUTPUT_NAME"
-            echo -e "  ${GREEN}✓ Success${NC} → release/$OUTPUT_NAME"
-        else
-            echo -e "  ${RED}✗ UF2 not found${NC}"
-        fi
+    if cmake -S . -B build -DFRANK_BOARD="$BOARD" -DFRANK_VIDEO_OUT="$OUT" -DIDTECH_OVERCLOCK="$OC" \
+            "${EXTRA[@]}" -DCMAKE_BUILD_TYPE=Release > /dev/null 2>&1 && cmake --build build -j8 > /dev/null 2>&1; then
+        # build/<board>_idtech1_<output>_<MHz>.uf2 -> frank-idtech1_<board>_<output>_<MHz>_<version>.uf2
+        UF2=$(ls build/*_idtech1_*.uf2 | head -1)
+        NAME=$(basename "$UF2" .uf2)
+        OUTPUT_NAME="frank-idtech1_${NAME/_idtech1_/_}_${VERSION}.uf2"
+        cp "$UF2" "$RELEASE_DIR/$OUTPUT_NAME"
+        echo -e "  ${GREEN}✓ Success${NC} → release/$OUTPUT_NAME"
     else
         echo -e "  ${RED}✗ Build failed${NC}"
     fi
-
-    cd "$SCRIPT_DIR"
 done
 
 # Clean up build directory

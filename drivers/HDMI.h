@@ -1,7 +1,8 @@
 /*
- * HDMI output: frank-quake2's PIO driver (drivers/hdmi_pio) behind the API
- * the firmware uses (drivers/video_hdmi.c). 640x480@60 from a 320x240
- * 8-bit framebuffer, HDMI audio packets, the line IRQ on core 1.
+ * The picture: frank-sdk's frank/video.h (HDMI, VGA or composite, the build's
+ * FRANK_VIDEO_OUT) behind the API the firmware uses (drivers/video_hdmi.c).
+ * 640x480@60 (composite: PAL or NTSC) from a 320x240 8-bit framebuffer, the
+ * output's interrupt on core 1.
  */
 #pragma once
 #ifndef HDMI_H_
@@ -14,9 +15,10 @@ typedef enum g_out {
     g_out_VGA, g_out_HDMI
 } g_out;
 
-// after the final sys clock (a multiple of 252 MHz): starts the output, its
-// line IRQ on core 1
+// after the final sys clock (a multiple of 126 MHz): starts the output, its
+// interrupt on core 1
 void graphics_init(g_out g_out);
+void graphics_set_tv_pal(bool pal);              // composite: PAL, else NTSC; before init
 void graphics_set_res(int w, int h);             // 320x240 only
 void graphics_set_buffer(uint8_t *buffer);       // shown at once
 void graphics_set_shift(int x, int y);           // picture shift, pixels

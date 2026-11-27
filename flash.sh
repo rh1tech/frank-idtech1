@@ -1,2 +1,3 @@
 #!/bin/bash
-picotool load ./build/frank-idtech1.elf -f && picotool reboot
+# flash.sh: load ./build's image (build.sh) with picotool, the board in BOOTSEL
+picotool load ./build/*_idtech1_*.uf2 -f && picotool reboot

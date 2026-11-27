@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.19)
 
 # Game selection: doom, heretic, hexen, strife
 set(GAME "heretic" CACHE STRING "Game to build: doom, heretic, hexen, strife")
@@ -11,51 +11,95 @@ endif()
 string(TOUPPER ${GAME} GAME_UPPER)
 message(STATUS "Game: ${GAME}")
 
-# Board configuration variant (M1, M2, Z0, TW)
-set(BOARD_VARIANT "M1" CACHE STRING "Board variant: M1, M2, Z0 or TW")
-if(NOT BOARD_VARIANT MATCHES "^(M1|M2|Z0|TW)$")
-    message(FATAL_ERROR "Invalid BOARD_VARIANT: ${BOARD_VARIANT}. Must be M1, M2, Z0 or TW")
+# The board: every frank-sdk board with a picture (frank-sdk/boards/*.yaml).
+# Not C2 (experimental), SL (no video), nor the run-time targets GA/GB/XT.
+set(IDTECH_BOARDS M1 M2 NX FZ FN Z0 PC TW AF)
+set(FRANK_BOARD "M2" CACHE STRING "Board: ${IDTECH_BOARDS}")
+string(TOUPPER "${FRANK_BOARD}" FRANK_BOARD)
+if(NOT FRANK_BOARD IN_LIST IDTECH_BOARDS)
+    message(FATAL_ERROR "frank-idtech1: FRANK_BOARD must be one of ${IDTECH_BOARDS}")
 endif()
 
-if(BOARD_VARIANT STREQUAL "Z0")
-    # Waveshare RP2350-PiZero: an RP2350B. The stock pico2 definition caps
-    # the GPIOs at 0..29; HDMI (32..39), SD (30/31/40/43) and PSRAM CS (47)
-    # need the B package and PIO's movable GPIO window.
-    set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards CACHE PATH "" FORCE)
-    set(PICO_BOARD "frank_z0_rp2350b" CACHE STRING "Pico board type" FORCE)
-elseif(BOARD_VARIANT STREQUAL "TW")
-    # UKTailwind Pico Computer 3: an RP2350B, SD card on 28/30/31/33 and
-    # PSRAM CS on GPIO47, beyond the pico2 definition's GPIO 0..29.
-    set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards CACHE PATH "" FORCE)
-    set(PICO_BOARD "frank_tw_rp2350b" CACHE STRING "Pico board type" FORCE)
+# frank-sdk: the submodule, or a checkout next to it while both change
+set(FRANK_SDK_PATH "${CMAKE_CURRENT_LIST_DIR}/frank-sdk" CACHE PATH "frank-sdk checkout")
+
+# The USB ports. Where the native port is the only USB host (M1, M2, PC, NX,
+# TW) it stays the keyboard/mouse/gamepad host, as before the SDK: no console
+# on M1/M2/PC (their UART0 pins are a PS/2 port), the UART on NX (GPIO45/46)
+# and TW (UART1, its CH340C). A bench build takes -DFRANK_CONSOLE=usb (the
+# native port is then the console, PS/2 the keyboard). Z0, FN, FZ, AF keep the
+# SDK's choice: the console on the native port, the host on PIO-USB.
+if(NOT DEFINED FRANK_CONSOLE)
+    if(FRANK_BOARD MATCHES "^(M1|M2|PC)$")
+        set(FRANK_CONSOLE none CACHE STRING "Console: usb, uart or none")
+    elseif(FRANK_BOARD MATCHES "^(NX|TW)$")
+        set(FRANK_CONSOLE uart CACHE STRING "Console: usb, uart or none")
+    endif()
+endif()
+if(NOT DEFINED FRANK_USB_HOST AND FRANK_BOARD MATCHES "^(M1|M2|PC|NX|TW)$")
+    if(FRANK_CONSOLE STREQUAL "usb")
+        set(FRANK_USB_HOST none CACHE STRING "USB host: native, pio or none")
+    else()
+        set(FRANK_USB_HOST native CACHE STRING "USB host: native, pio or none")
+    endif()
+endif()
+
+include(${FRANK_SDK_PATH}/cmake/board.cmake)
+
+# The video output (frank-sdk FRANK_VIDEO_OUT): HDMI everywhere, VGA on M1, M2
+# and PC, composite on M2. VGA has two back-ends (FRANK_VGA_BACKEND): hstx,
+# DispHSTX's time-dithered colour (the ladder on GPIO12-19: M2, PC), and pio,
+# the Murmulator's (any pins: M1's GPIO6-13 too)
+set(FRANK_VIDEO_OUT "hdmi" CACHE STRING "Video output: hdmi, vga or composite")
+if(FRANK_VIDEO_OUT STREQUAL "vga" AND NOT FRANK_BOARD MATCHES "^(M1|M2|PC)$")
+    message(FATAL_ERROR "frank-idtech1: VGA is on M1, M2 and PC")
+endif()
+if(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT FRANK_BOARD STREQUAL "M2")
+    message(FATAL_ERROR "frank-idtech1: composite is on M2")
+endif()
+
+# Clocks. Overclocked: 504 MHz, or the board's highest (FZ: 378). Not
+# overclocked: one 126 MHz step down, 378 MHz, or 252 where that is all the
+# output takes: PIO HDMI divides clk_sys by a whole number of 252 MHz (M1, Z0,
+# FRANK_HDMI_BACKEND=pio), and FZ's 378 is already its top. Every 640x480
+# output needs clk_sys a multiple of 126 MHz. The PSRAM and flash maxima are
+# the board file's at its own tuned clock, 133 and 66 MHz at any other.
+option(IDTECH_OVERCLOCK "Overclocked (504 MHz) instead of 378 MHz" ON)
+set(_pio_hdmi OFF)
+if(FRANK_VIDEO_OUT STREQUAL "hdmi" AND (FRANK_BOARD_VIDEO_BACKEND STREQUAL "pio" OR FRANK_HDMI_BACKEND STREQUAL "pio"))
+    set(_pio_hdmi ON)
+endif()
+if(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT IDTECH_OVERCLOCK)
+    # frank-sdk: composite runs at 504 MHz only (docs/gotchas/composite-504-only.md)
+    message(STATUS "frank-idtech1: composite runs at 504 MHz only: overclocked")
+    set(IDTECH_OVERCLOCK ON)
+endif()
+if(IDTECH_OVERCLOCK)
+    if(FRANK_BOARD STREQUAL "FZ")
+        set(CPU_SPEED 378)
+    else()
+        set(CPU_SPEED 504)
+    endif()
 else()
-    # Set board to Pico 2 (RP2350)
-    set(PICO_BOARD pico2 CACHE STRING "Pico board type")
+    if(FRANK_BOARD STREQUAL "FZ" OR _pio_hdmi)
+        set(CPU_SPEED 252)
+    else()
+        set(CPU_SPEED 378)
+    endif()
 endif()
-
-# CPU clock (252 or 504 MHz). The HDMI PIO runs at clk_sys / 252 MHz: 378
-# would make that 1.5, a fractional divider the TMDS stream does not survive.
-set(CPU_SPEED "504" CACHE STRING "CPU clock in MHz: 252 or 504")
-if(NOT CPU_SPEED STREQUAL "252" AND NOT CPU_SPEED STREQUAL "504")
-    message(FATAL_ERROR "CPU_SPEED must be 252 or 504 (the HDMI PIO divider is clk_sys / 252 MHz)")
+# a bench build at any clock (a multiple of 126 MHz)
+set(IDTECH_CPU_MHZ "" CACHE STRING "Bench: this clock instead of the choice above")
+if(IDTECH_CPU_MHZ)
+    set(CPU_SPEED ${IDTECH_CPU_MHZ})
 endif()
-
-# PSRAM speed configuration (84, 100, 133, 166 MHz target)
-set(PSRAM_SPEED "133" CACHE STRING "PSRAM max frequency in MHz: 84, 100, 133, 166")
-
-# Flash speed configuration (max safe flash frequency in MHz)
-set(FLASH_SPEED "66" CACHE STRING "Flash max frequency in MHz")
-
-# CPU voltage selection based on speed
 if(CPU_SPEED GREATER_EQUAL 504)
     set(CPU_VOLTAGE "VREG_VOLTAGE_1_65")
 elseif(CPU_SPEED GREATER_EQUAL 378)
-    set(CPU_VOLTAGE "VREG_VOLTAGE_1_60")
-else()
     set(CPU_VOLTAGE "VREG_VOLTAGE_1_50")
+else()
+    set(CPU_VOLTAGE "VREG_VOLTAGE_1_10")
 endif()
-
-message(STATUS "Board: ${BOARD_VARIANT}, CPU: ${CPU_SPEED} MHz, PSRAM: ${PSRAM_SPEED} MHz, Flash: ${FLASH_SPEED} MHz, Voltage: ${CPU_VOLTAGE}")
+message(STATUS "frank-idtech1: ${FRANK_BOARD}, ${FRANK_VIDEO_OUT}, ${CPU_SPEED} MHz")
 
 # Inject version.txt as a compile-time string.
 file(READ "${CMAKE_CURRENT_LIST_DIR}/version.txt" FRANK_VERSION_RAW)
@@ -70,23 +114,7 @@ if(FRANK_VERSION_MINOR LESS 10)
 endif()
 set(FRANK_VERSION "${FRANK_VERSION_MAJOR}.${FRANK_VERSION_MINOR}")
 
-# Bench: the native USB as a serial console instead of the HID host (below)
-option(FRANK_USB_CONSOLE "Bench: native USB is a serial console, not the HID host" OFF)
-
-# Z0 (RP2350-PiZero): the USB host on the "PIO-USB" USB-C socket (GPIO28/29,
-# Pico-PIO-USB) instead of the native one, as murm386's Z2.
-option(FRANK_Z0_PIO_USB "Z0: USB host on the PIO-USB socket (OFF: the native USB socket)" ON)
-if(BOARD_VARIANT STREQUAL "Z0" AND FRANK_Z0_PIO_USB AND NOT FRANK_USB_CONSOLE)
-    set(PIO_USB_ENABLED ON)
-    # Vendored Pico-PIO-USB 0.7.2 (sekigon-gonnoc, MIT) with murm386's
-    # hot-replug fixes. Must be set before pico_sdk_init(): TinyUSB's rp2040
-    # family script picks it up and creates the tinyusb_pico_pio_usb target.
-    set(PICO_PIO_USB_PATH ${CMAKE_CURRENT_LIST_DIR}/drivers/pio_usb)
-else()
-    set(PIO_USB_ENABLED OFF)
-endif()
-
-include(pico_sdk_import.cmake)
+include(${FRANK_SDK_PATH}/pico_sdk_import.cmake)
 
 project(frank-idtech1 C CXX ASM)
 set(CMAKE_C_STANDARD 11)
@@ -94,56 +122,7 @@ set(CMAKE_CXX_STANDARD 17)
 
 pico_sdk_init()
 
-# Add fatfs
-add_subdirectory(src/fatfs)
-# Add drivers
-add_subdirectory(drivers/sdcard)
-add_subdirectory(drivers/ps2kbd)
-add_subdirectory(drivers/ps2mouse)
-add_subdirectory(drivers/nespad)
-# Native USB is the keyboard/mouse/gamepad host (as in frank-quake2), and
-# stdio goes nowhere: UART0 (GPIO0/1) is a PS/2 port on every board.
-#
-# A bench build (as frank-ecat's DEBUG_CONSOLE=usb) makes the native USB a
-# serial console instead: logs out, keys in (the PS/2 keyboard still works,
-# USB HID is off), "~BOOT~" reboots into BOOTSEL and "~RST~" restarts, so
-# the board is reflashed with picotool without touching it.
-if(FRANK_USB_CONSOLE)
-    set(USB_HID_ENABLED OFF)
-    message(STATUS "USB serial console on the native USB port (USB HID off)")
-else()
-    set(USB_HID_ENABLED ON)
-endif()
-add_subdirectory(drivers/usbhid)
-
-
-# Create a library for other drivers
-add_library(drivers
-    drivers/video_hdmi.c
-    drivers/hdmi_pio/hdmi_pio.c
-    drivers/hdmi/hstx_packet.c
-    drivers/psram_init.c
-    drivers/psram_allocator.c
-)
-target_include_directories(drivers PUBLIC drivers drivers/hdmi_pio drivers/hdmi)
-target_compile_definitions(drivers PRIVATE
-    BOARD_${BOARD_VARIANT}
-    PSRAM_MAX_FREQ_MHZ=${PSRAM_SPEED}
-)
-# HDMI: frank-quake2's PIO driver (drivers/hdmi_pio). Z0 drives GPIO32..39
-# from pio0 (its GPIO window at 16); M1/M2 use pio1, their pio0 holds the
-# PS/2 keyboard and I2S. TW's HDMI is wired as the M2's (GPIO12..19).
-if(BOARD_VARIANT STREQUAL "Z0")
-    target_compile_definitions(drivers PRIVATE HDMI_PIO_BASE_PIN=32 HDMI_PIO_Z0_LAYOUT=1 PIO_VIDEO=pio0)
-elseif(BOARD_VARIANT STREQUAL "M2" OR BOARD_VARIANT STREQUAL "TW")
-    target_compile_definitions(drivers PRIVATE HDMI_PIO_BASE_PIN=12 HDMI_PIO_Z0_LAYOUT=0 PIO_VIDEO=pio1)
-else()
-    target_compile_definitions(drivers PRIVATE HDMI_PIO_BASE_PIN=6 HDMI_PIO_Z0_LAYOUT=0 PIO_VIDEO=pio1)
-endif()
-target_compile_options(drivers PRIVATE -Ofast)
-# the IRQ's loops must not become calls to memset/memcpy in flash
-set_source_files_properties(drivers/hdmi_pio/hdmi_pio.c drivers/video_hdmi.c PROPERTIES COMPILE_OPTIONS "-fno-tree-loop-distribute-patterns")
-target_link_libraries(drivers pico_stdlib pico_multicore hardware_dma hardware_pio hardware_spi hardware_irq hardware_timer)
+add_subdirectory(${FRANK_SDK_PATH} frank-sdk)
 
 # =============================================================================
 # Multi-game build: all engines in one binary with symbol namespacing
@@ -183,11 +162,6 @@ list(FILTER COMMON_SOURCES EXCLUDE REGEX ".*net_client\\.c$")
 
 # Shared compile definitions for all game targets
 set(SHARED_GAME_DEFS
-    BOARD_${BOARD_VARIANT}
-    CPU_CLOCK_MHZ=${CPU_SPEED}
-    CPU_VOLTAGE=${CPU_VOLTAGE}
-    PSRAM_MAX_FREQ_MHZ=${PSRAM_SPEED}
-    FLASH_MAX_FREQ_MHZ=${FLASH_SPEED}
     CMAP256
     DOOMGENERIC_RESX=320
     DOOMGENERIC_RESY=240
@@ -229,8 +203,8 @@ file(GLOB STRIFE_GAME_SOURCES src/strife/*.c)
 
 # Shared game include/compile setup (avoids linking pico_stdlib into OBJECT libs)
 set(GAME_INCLUDE_DIRS
-    src src/common src/pico src/fatfs src/opl
-    drivers drivers/sdcard drivers/ps2mouse
+    src src/common src/pico src/opl drivers
+    ${FRANK_SDK_PATH}/drivers/storage/fatfs
     $<TARGET_PROPERTY:pico_stdlib,INTERFACE_INCLUDE_DIRECTORIES>
 )
 
@@ -285,10 +259,11 @@ add_executable(frank-idtech1
     src/fui_cfg.c
     src/font6x8.c
     drivers/hid_doomkeys.c
+    drivers/video_hdmi.c
+    drivers/psram_allocator.c
     src/doomgeneric_fatfs/w_file_fatfs.c
     src/doomgeneric_fatfs/m_misc_fatfs.c
     src/doomgeneric_fatfs/stdio_fatfs.c
-    src/pico/audio.c
     ${COMMON_SOURCES}
     ${PICO_SOURCES}
     $<TARGET_OBJECTS:doom_game>
@@ -297,122 +272,55 @@ add_executable(frank-idtech1
     $<TARGET_OBJECTS:strife_game>
 )
 
-# Custom linker script with BSS OVERLAY (both games share same RAM region)
-pico_set_linker_script(frank-idtech1 ${CMAKE_SOURCE_DIR}/memmap_multigame.ld)
-
-# Generate PIO header for I2S audio (must be after add_executable)
-add_subdirectory(drivers/audio)
-
 target_include_directories(frank-idtech1 PRIVATE
     src
     src/common
     src/pico
-    src/fatfs
     src/opl
     drivers
-    drivers/sdcard
-    drivers/ps2mouse
 )
 
 target_compile_options(frank-idtech1 PRIVATE -Ofast)
+# the line IRQ's and the prefetcher's loops must not become calls to memcpy in flash
+set_source_files_properties(drivers/video_hdmi.c PROPERTIES COMPILE_OPTIONS "-fno-tree-loop-distribute-patterns")
+
+# AF (SDIO, PIO-USB host and the USB console together) takes half: 41 ms
+if(FRANK_BOARD STREQUAL "AF")
+    set(IDTECH_AUDIO_RING 2048)
+else()
+    set(IDTECH_AUDIO_RING 4096)
+endif()
 
 target_compile_definitions(frank-idtech1 PRIVATE
     ${SHARED_GAME_DEFS}
     PICO_MALLOC_PANIC=0
+    FRANK_CPU_MHZ=${CPU_SPEED}
+    FRANK_VREG=${CPU_VOLTAGE}
+    # sound rings for a game loop that mixes once a frame: 82 ms at 49.7 kHz
+    # (I2S, PWM), 93 ms at 44.1 kHz (HDMI)
+    FRANK_AUDIO_RING=${IDTECH_AUDIO_RING}
+    FRANK_HDMI_AUDIO_RING=${IDTECH_AUDIO_RING}
+    # core 1 runs the video interrupt and the row prefetcher only (4 KB before
+    # the SDK); frank_core1_stack_used() ("~C core1~") shows what it takes
+    FRANK_CORE1_STACK=6144
 )
 
 target_link_options(frank-idtech1 PRIVATE -Wl,-Map=frank-idtech1.map -Wl,--gc-sections)
-
-# Set peripheral pins based on board variant
-if(BOARD_VARIANT STREQUAL "M1")
-    target_compile_definitions(frank-idtech1 PRIVATE
-        # I2S Audio
-        PICO_AUDIO_I2S_DATA_PIN=26
-        PICO_AUDIO_I2S_CLOCK_PIN_BASE=27
-        # SD Card
-        SDCARD_PIN_SPI0_CS=5
-        SDCARD_PIN_SPI0_SCK=2
-        SDCARD_PIN_SPI0_MOSI=3
-        SDCARD_PIN_SPI0_MISO=4
-    )
-elseif(BOARD_VARIANT STREQUAL "Z0")
-    # Waveshare RP2350-PiZero (murm386 "Z2", frank-quake2 "Z0")
-    target_compile_definitions(frank-idtech1 PRIVATE
-        # I2S Audio (a PCM5102A module; sound is not brought up yet). pio0 is
-        # the video's (its GPIO window starts at 16), pio1 the PS/2 keyboard's.
-        PICO_AUDIO_I2S_DATA_PIN=10
-        PICO_AUDIO_I2S_CLOCK_PIN_BASE=11
-        AUDIO_PIO=pio2
-        # SD Card on SPI1
-        SDCARD_SPI_BUS=spi1
-        SDCARD_PIN_SPI0_CS=43
-        SDCARD_PIN_SPI0_SCK=30
-        SDCARD_PIN_SPI0_MOSI=31
-        SDCARD_PIN_SPI0_MISO=40
-        # NES/SNES pad (murm386)
-        NESPAD_GPIO_CLK=4
-        NESPAD_GPIO_LATCH=7
-        NESPAD_GPIO_DATA=6
-    )
-    if(PIO_USB_ENABLED)
-        # the "PIO-USB" socket: D+ GPIO28, D- GPIO29, a whole PIO (pio1)
-        target_compile_definitions(frank-idtech1 PRIVATE PIO_USB_DP_PIN=28 PIO_USB_PIO=1)
-    endif()
-elseif(BOARD_VARIANT STREQUAL "TW")
-    # UKTailwind Pico Computer 3 (https://github.com/UKTailwind/Pico-Computer-3)
-    target_compile_definitions(frank-idtech1 PRIVATE
-        # I2S Audio: the on-board PCM5102A (BCK 10, LRCK 11, DIN 22)
-        PICO_AUDIO_I2S_DATA_PIN=22
-        PICO_AUDIO_I2S_CLOCK_PIN_BASE=10
-        # SD Card on SPI1
-        SDCARD_SPI_BUS=spi1
-        SDCARD_PIN_SPI0_CS=33
-        SDCARD_PIN_SPI0_SCK=30
-        SDCARD_PIN_SPI0_MOSI=31
-        SDCARD_PIN_SPI0_MISO=28
-        # No PS/2 or pad port on the board: PS/2 (as M2, GPIO0..3) and the
-        # NES/SNES pad (as Z0, GPIO4/6/7) on the "EXTERNAL I/O" header
-        NESPAD_GPIO_CLK=4
-        NESPAD_GPIO_LATCH=7
-        NESPAD_GPIO_DATA=6
-    )
-elseif(BOARD_VARIANT STREQUAL "M2")
-    target_compile_definitions(frank-idtech1 PRIVATE
-        # I2S Audio
-        PICO_AUDIO_I2S_DATA_PIN=9
-        PICO_AUDIO_I2S_CLOCK_PIN_BASE=10
-        # SD Card
-        SDCARD_PIN_SPI0_CS=5
-        SDCARD_PIN_SPI0_SCK=6
-        SDCARD_PIN_SPI0_MOSI=7
-        SDCARD_PIN_SPI0_MISO=4
-        # NES/SNES pad port (murmgenesis). M1 has none here: its pins
-        # GPIO14/15 are this firmware's PS/2 mouse.
-        NESPAD_GPIO_CLK=20
-        NESPAD_GPIO_LATCH=21
-        NESPAD_GPIO_DATA=26
-    )
-endif()
 
 target_link_libraries(frank-idtech1
     pico_stdlib
     pico_multicore
     hardware_clocks
-    hardware_spi
     hardware_dma
     hardware_pio
-    hardware_pwm
     hardware_irq
     hardware_interp
     hardware_exception
     hardware_flash
-    sdcard
-    ps2kbd
-    ps2mouse
-    usbhid
-    nespad
-    fatfs
-    drivers
+    frank_video
+    frank_audio
+    frank_storage
+    frank_input
 )
 
 # Wrap stdio and memory allocation (redirect to PSRAM/FatFS)
@@ -430,36 +338,15 @@ target_link_options(frank-idtech1 PRIVATE
     -Wl,--wrap=rename
 )
 
-# No stdio: USB is the HID host, UART0's pins are PS/2. A bench build can
-# take UART0 (GPIO0/1, 115200) for a console instead: logs, keys typed there,
-# ~BOOT~ to reboot into BOOTSEL, ~RST~ to restart. The PS/2 port on those
-# pins (M2: mouse, M1: keyboard) is then off.
-# TW: the console is UART1 on GPIO8/9 (its CH340C "USB CONSOLE" socket),
-# both PS/2 ports stay.
-option(FRANK_UART_CONSOLE "UART0 console on GPIO0/1 instead of that PS/2 port" OFF)
-# A bench with a debug probe's UART on GPIO0/1: the M2's PS/2 mouse driver
-# holds GPIO0 low, which the probe takes for an endless break and stops
-# answering SWD. This leaves GPIO0/1 alone (M2; USB mice still work).
-option(FRANK_NO_PS2_MOUSE "Leave the M2's PS/2 mouse pins (GPIO0/1) undriven" OFF)
-if(FRANK_NO_PS2_MOUSE)
-    target_compile_definitions(frank-idtech1 PRIVATE FRANK_NO_PS2_MOUSE=1)
+# frank-sdk: the platform, the console, <board>_idtech1_<output>_<MHz>.uf2
+# (vga: DispHSTX over HSTX; vgapio: the PIO back-end)
+set(IDTECH_OUT_NAME ${FRANK_VIDEO_OUT})
+if(FRANK_VIDEO_OUT STREQUAL "vga" AND FRANK_VGA_BACKEND STREQUAL "pio")
+    set(IDTECH_OUT_NAME vgapio)
 endif()
-if(FRANK_USB_CONSOLE)
-    pico_enable_stdio_usb(frank-idtech1 1)
-    target_compile_definitions(frank-idtech1 PRIVATE FRANK_USB_CONSOLE=1)
-else()
-    pico_enable_stdio_usb(frank-idtech1 0)
-endif()
-if(FRANK_UART_CONSOLE)
-    pico_enable_stdio_uart(frank-idtech1 1)
-    target_compile_definitions(frank-idtech1 PRIVATE FRANK_UART_CONSOLE=1)
-    if(BOARD_VARIANT STREQUAL "TW")
-        message(STATUS "UART1 console on GPIO8/9 (the on-board CH340C)")
-    else()
-        message(STATUS "UART0 console on GPIO0/1 (PS/2 on those pins off)")
-    endif()
-else()
-    pico_enable_stdio_uart(frank-idtech1 0)
-endif()
-
-pico_add_extra_outputs(frank-idtech1)
+frank_firmware(frank-idtech1 NAME idtech1_${IDTECH_OUT_NAME}_${CPU_SPEED})
+# an 8 KB main stack (as before the SDK: the SRAM is the games'), and the four
+# engines' .bss in one region: only one runs
+frank_linker_script(frank-idtech1 STACK_KB 8 BSS_OVERLAY doom_game heretic_game hexen_game strife_game)
+# the bench console's characters are keys (console_poll); ~BOOT~ ~RST~ ~C~ are the SDK's
+frank_console_wrap_getchar(frank-idtech1)

@@ -362,7 +362,7 @@ extern void *psram_malloc(size_t size);
 
 struct glob_s
 {
-    DIR fatfs_dir;
+    FFDIR fatfs_dir;
     char *directory;
     char *glob_pattern;
     char result_buf[256];

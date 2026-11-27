@@ -1,27 +1,14 @@
 #include "doomgeneric.h"
 #include "doomtype.h"
-#include "board_config.h"
 #include "pico/stdlib.h"
 #include "pico/stdio.h"
-#include "hardware/gpio.h"
-#include "hardware/spi.h"
-#include "hardware/watchdog.h"
 #include "hardware/clocks.h"
 #include "HDMI.h"
-#include "psram_init.h"
 #include "psram_allocator.h"
-#include "sdcard.h"
-#include "ff.h"
-#include "ps2kbd_wrapper.h"
-#include "ps2mouse_wrapper.h"
-#include "ps2mouse.h"
-#include "usbhid_wrapper.h"
-#ifdef USB_HID_ENABLED
-#include "usbhid.h"
-#endif
-#ifdef NESPAD_GPIO_CLK
-#include "nespad.h"
-#endif
+#include "hid_doomkeys.h"
+#include "frank/platform.h"
+#include "frank/input.h"
+#include "frank/storage.h"
 #include "doomkeys.h"
 #include "d_event.h"
 #include "m_argv.h"
@@ -30,29 +17,12 @@
 #include <stdarg.h>
 #include <string.h>
 
-#include "pico/bootrom.h"
-#include "hardware/structs/psm.h"
-
-/* Every software reboot goes through here (as frank-ecat's platform_reboot):
- * core 1, which runs the HDMI line IRQ and reads PSRAM, is forced off and
- * the PSRAM leaves QPI mode first, or the boot ROM cannot read the flash
- * after the warm reset and the chip hangs until a power cycle. */
+/* Every software reboot goes through frank-sdk's: core 1 (the video
+ * interrupt, PSRAM reads) forced off and the PSRAM out of QPI mode first, or
+ * the boot ROM cannot read the flash after the warm reset. Asked for, so not
+ * counted as a hang. */
 void __attribute__((noreturn)) platform_reboot(bool bootsel) {
-    if (get_core_num() == 0) {
-        hw_set_bits(&psm_hw->frce_off, PSM_FRCE_OFF_PROC1_BITS);
-        while (!(psm_hw->frce_off & PSM_FRCE_OFF_PROC1_BITS)) tight_loop_contents();
-        busy_wait_us(10);
-        /* released again: it restarts into the boot ROM, which waits for a
-         * launch; left forced off, the bit survives the watchdog reboot and
-         * the chip does not come back */
-        hw_clear_bits(&psm_hw->frce_off, PSM_FRCE_OFF_PROC1_BITS);
-        busy_wait_us(10);
-    }
-    save_and_disable_interrupts();
-    psram_exit_qpi();
-    if (bootsel) reset_usb_boot(0, 0);
-    watchdog_reboot(0, 0, 10);
-    while (1) tight_loop_contents();
+    frank_reboot_clean(bootsel);
 }
 
 // Game engine type for each IWAD
@@ -83,9 +53,6 @@ extern struct {
 // External stdio init for FatFS
 extern void stdio_fatfs_init(void);
 
-// Global FatFs object
-FATFS fs;
-
 // The engine is running (past the WAD selector): F12 opens the settings
 static bool in_game;
 static bool settings_requested;
@@ -93,37 +60,32 @@ static bool settings_requested;
 // The WAD being played (for "start at boot")
 const char *dg_current_wad = "";
 
-void install_fault_handler(void);
-
-static FRESULT mount_sd(void) {
-    FRESULT fr = FR_NOT_READY;
-    for (int attempt = 0; attempt < 3 && fr != FR_OK; attempt++) fr = f_mount(&fs, "", 1);
-    return fr;
-}
-
 void DG_Init() {
-    install_fault_handler();
-
     // The SD card first: frank-idtech1.ini may change the CPU and PSRAM
-    // clocks, which has to happen before PSRAM and HDMI are set up. FatFs
-    // takes its buffers from the SRAM heap until PSRAM works.
-    psram_set_sram_mode(1);
-    FRESULT fr = mount_sd();
+    // clocks, which has to happen before the picture and the sound start.
+    // (frank-sdk set up the build's clocks and the PSRAM before main.)
+    FRESULT fr = frank_sd_mount();
     if (fr == FR_OK && fui_cfg_boot()) {
-        f_mount(NULL, "", 0);
-        fr = mount_sd();
+        f_unmount("");
+        fr = frank_sd_mount();
     }
 
-    // Initialize PSRAM (pin auto-detected based on chip package)
-    uint psram_pin = get_psram_pin();
-    psram_init(psram_pin);
-    psram_set_sram_mode(0); // Use PSRAM
+    // The screens, the zone, the sounds: all in PSRAM, nothing without it
+    if (!frank_psram_size()) {
+        printf("frank-idtech1: no PSRAM answered: the games need 8 MB\n");
+        for (;;) {
+            frank_watchdog_feed();
+            frank_console_poll(NULL, NULL);
+            sleep_ms(10);
+        }
+    }
 
     // Two screen buffers in PSRAM, flipped at vblank (src/fui_video.c);
     // DG_ScreenBuffer is always the hidden one
     fui_video_init();
 
-    // Initialize HDMI
+    // The picture: HDMI, VGA or composite, as built (FRANK_VIDEO_OUT)
+    graphics_set_tv_pal(fui_cfg.tv_pal);
     graphics_init(g_out_HDMI);
     graphics_set_res(320, 240);
     graphics_set_buffer(fui_front());
@@ -140,27 +102,9 @@ void DG_Init() {
     // Initialize stdio wrapper for FatFS
     stdio_fatfs_init();
 
-#if (defined(FRANK_UART_CONSOLE) && (defined(BOARD_M2) || defined(BOARD_Z0))) || \
-    (defined(FRANK_NO_PS2_MOUSE) && !defined(BOARD_M1))
-    ps2kbd_init();             // M2: the mouse's GPIO0/1 belong to the bench
-#elif defined(FRANK_UART_CONSOLE) && defined(BOARD_M1)
-    ps2mouse_wrapper_init();   // M1: the console has the keyboard's GPIO0/1
-                               // (TW's is UART1 on GPIO8/9: both PS/2 ports stay)
-#else
-    // Initialize PS/2 Keyboard
-    ps2kbd_init();
-
-    // Initialize PS/2 Mouse
-    ps2mouse_wrapper_init();
-#endif
-
-    // USB keyboard, mouse and gamepads on the native USB port
-    usbhid_wrapper_init();
-
-#ifdef NESPAD_GPIO_CLK
-    // NES/SNES pad on the joystick port
-    nespad_begin(clock_get_hz(clk_sys) / 1000, NESPAD_GPIO_CLK, NESPAD_GPIO_DATA, NESPAD_GPIO_LATCH);
-#endif
+    // Keyboards, mice and pads: USB (native or PIO-USB), PS/2, NES/SNES, as
+    // the board has them
+    frank_input_init();
 }
 
 void DG_StartScreen(void) {
@@ -284,6 +228,7 @@ void DG_DrawFrame() {
         fps_inks_stale = true;
     }
     fui_game_frame(pal);
+    frank_crumb_tick();  // a frame: frank-sdk's stall watcher counts these
 }
 
 // I_FinishUpdate: wait for the last flip before drawing into the hidden buffer
@@ -299,6 +244,7 @@ void DG_SleepMs(uint32_t ms) {
 }
 
 uint32_t DG_GetTicksMs() {
+    frank_watchdog_feed();  // the engine asks all the time, loading levels too
     return to_ms_since_boot(get_absolute_time()) - paused_ms;
 }
 
@@ -340,23 +286,25 @@ void DG_PostMouse(int buttons, int dx, int dy, int wheel) {
     D_PostEvent(&ev);
 }
 
-static void usb_poll(void) {
+// The USB host task, PS/2 and the NES port (frank-sdk), at most once a millisecond
+static void input_poll(void) {
     static uint32_t last_us;
     const uint32_t now = time_us_32();
-    if (now - last_us < 1000) return;  // at most once a millisecond
+    if (now - last_us < 1000) return;
     last_us = now;
-    usbhid_wrapper_poll();
+    frank_input_poll();
 }
 
-static uint8_t usb_prev_buttons;
+static uint8_t mouse_prev_buttons;
 
-static void usb_mouse_tick(void) {
+// USB and PS/2 mice together (frank-sdk adds them up); dy > 0: away from the user
+static void mouse_tick(void) {
     int dx, dy, wheel;
     uint8_t buttons;
-    if (!usbhid_wrapper_get_mouse(&dx, &dy, &wheel, &buttons)) return;
-    if (dx || dy || buttons != usb_prev_buttons) {
+    if (!frank_input_mouse(&dx, &dy, &wheel, &buttons)) return;
+    if (dx || dy || buttons != mouse_prev_buttons) {
         DG_PostMouse(buttons, dx, dy, wheel);
-        usb_prev_buttons = buttons;
+        mouse_prev_buttons = buttons;
     }
 }
 
@@ -391,12 +339,22 @@ static int synth_pop(int *pressed, unsigned char *key) {
 // The buttons as the games number them (joyb_* in the config)
 enum { JB_A, JB_B, JB_X, JB_Y, JB_LB, JB_RB, JB_LT, JB_RT, JB_L3, JB_R3 };
 
+// One pad state from frank-sdk's: the buttons by an Xbox pad's names, the
+// sticks -127..127 (+y down)
+enum {
+    GP_UP = FRANK_PAD_UP, GP_DOWN = FRANK_PAD_DOWN, GP_LEFT = FRANK_PAD_LEFT, GP_RIGHT = FRANK_PAD_RIGHT,
+    GP_A = FRANK_PAD_SOUTH, GP_B = FRANK_PAD_EAST, GP_X = FRANK_PAD_WEST, GP_Y = FRANK_PAD_NORTH,
+    GP_LB = FRANK_PAD_L1, GP_RB = FRANK_PAD_R1, GP_LT = FRANK_PAD_L2, GP_RT = FRANK_PAD_R2,
+    GP_L3 = FRANK_PAD_L3, GP_R3 = FRANK_PAD_R3, GP_BACK = FRANK_PAD_SELECT, GP_START = FRANK_PAD_START,
+};
+typedef struct { uint32_t buttons; int8_t lx, ly, rx, ry; } pad_state_t;
+
 int gamepad_dead_zone = 20;   // "gamepad_dead_zone", percent of full deflection
 int gamepad_invert_look = 0;  // "gamepad_invert_look"
 int gamepad_swap_sticks = 0;  // "gamepad_swap_sticks": left stick turns, right strafes
 
 // pad buttons -> the keys they stand for, by context
-typedef struct { uint16_t bit; uint8_t key; } pad_key_t;
+typedef struct { uint32_t bit; uint8_t key; } pad_key_t;
 
 static const pad_key_t pad_game_keys[] = {
     {GP_UP, KEY_UPARROW}, {GP_DOWN, KEY_DOWNARROW}, {GP_LEFT, KEY_LEFTARROW},
@@ -416,10 +374,10 @@ static const pad_key_t pad_ui_keys[] = {    // the welcome screen and settings
 
 static const pad_key_t *pad_held_map;
 static int pad_held_n;
-static uint16_t pad_held;  // buttons standing for keys that are down
+static uint32_t pad_held;  // buttons standing for keys that are down
 
 // Press and release the keys the pad's buttons stand for in this context
-static void pad_keys(uint16_t buttons, const pad_key_t *map, int n) {
+static void pad_keys(uint32_t buttons, const pad_key_t *map, int n) {
     if (map != pad_held_map) {  // context changed: let go of the old keys
         for (int i = 0; i < pad_held_n; i++)
             if (pad_held & pad_held_map[i].bit) synth_key(0, pad_held_map[i].key);
@@ -427,7 +385,7 @@ static void pad_keys(uint16_t buttons, const pad_key_t *map, int n) {
         pad_held_map = map;
         pad_held_n = n;
     }
-    uint16_t now = 0;
+    uint32_t now = 0;
     for (int i = 0; i < n; i++) {
         const bool down = (buttons & map[i].bit) != 0;
         const bool was = (pad_held & map[i].bit) != 0;
@@ -450,20 +408,28 @@ static int pad_axis(int v) {
 // the port, NES A / SNES B fires, NES B / SNES Y uses, SNES A runs, SNES X
 // is the automap, L and R change weapons (the USB pad's RT, A, LT, Y, LB,
 // RB), Select opens the settings.
-static bool get_pad(usbhid_gamepad_state_t *p) {
+static bool get_pad(pad_state_t *p) {
     bool any = false;
     memset(p, 0, sizeof(*p));
-    if (usbhid_wrapper_gamepad_connected()) {
-        usbhid_wrapper_get_gamepad(p);
+    if (frank_input_pad_connected()) {
+        int8_t ax[4];
+        p->buttons = frank_input_pad_usb();
+        frank_input_pad_axes(0, ax);
+        p->lx = ax[0];
+        p->ly = ax[1];
+        p->rx = ax[2];
+        p->ry = ax[3];
         any = true;
     }
-#ifdef NESPAD_GPIO_CLK
-    nespad_read();
-    const uint32_t n = nespad_state;
-    static const struct { uint32_t nes; uint16_t gp; } map[] = {
-        {DPAD_UP, GP_UP}, {DPAD_DOWN, GP_DOWN}, {DPAD_LEFT, GP_LEFT}, {DPAD_RIGHT, GP_RIGHT},
-        {DPAD_START, GP_START}, {DPAD_SELECT, GP_BACK}, {DPAD_A, GP_RT}, {DPAD_B, GP_A},
-        {DPAD_Y, GP_LT}, {DPAD_X, GP_Y}, {DPAD_LT, GP_LB}, {DPAD_RT, GP_RB},
+#ifdef FRANK_HAS_NESPAD
+    // frank-sdk's NES bits: NES A / SNES B is EAST, NES B / SNES Y SOUTH,
+    // SNES A WEST, SNES X NORTH
+    const uint32_t n = frank_input_pad_nes(0);
+    static const struct { uint32_t nes; uint32_t gp; } map[] = {
+        {FRANK_PAD_UP, GP_UP}, {FRANK_PAD_DOWN, GP_DOWN}, {FRANK_PAD_LEFT, GP_LEFT},
+        {FRANK_PAD_RIGHT, GP_RIGHT}, {FRANK_PAD_START, GP_START}, {FRANK_PAD_SELECT, GP_BACK},
+        {FRANK_PAD_EAST, GP_RT}, {FRANK_PAD_SOUTH, GP_A}, {FRANK_PAD_WEST, GP_LT},
+        {FRANK_PAD_NORTH, GP_Y}, {FRANK_PAD_L1, GP_LB}, {FRANK_PAD_R1, GP_RB},
     };
     for (unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (n & map[i].nes) p->buttons |= map[i].gp;
@@ -472,7 +438,7 @@ static bool get_pad(usbhid_gamepad_state_t *p) {
     return any;
 }
 
-static usbhid_gamepad_state_t pad_last;
+static pad_state_t pad_last;
 static bool pad_joy_sent;
 
 static void pad_post_joystick(int buttons, int turn, int forward, int strafe, int look) {
@@ -490,7 +456,7 @@ static void pad_post_joystick(int buttons, int turn, int forward, int strafe, in
 // in the game: the sticks and buttons as the engine's joystick; the D-pad,
 // Start and Back as keys
 static void pad_game_tick(void) {
-    usbhid_gamepad_state_t p;
+    pad_state_t p;
     if (!get_pad(&p)) {
         if (pad_joy_sent) pad_post_joystick(0, 0, 0, 0, 0);
         pad_joy_sent = false;
@@ -511,7 +477,7 @@ static void pad_game_tick(void) {
 
     if (pad_joy_sent && !memcmp(&p, &pad_last, sizeof(p))) return;
     pad_last = p;
-    static const struct { uint16_t bit; uint8_t jb; } jbuttons[] = {
+    static const struct { uint32_t bit; uint8_t jb; } jbuttons[] = {
         {GP_A, JB_A}, {GP_B, JB_B}, {GP_X, JB_X}, {GP_Y, JB_Y}, {GP_LB, JB_LB}, {GP_RB, JB_RB},
         {GP_LT, JB_LT}, {GP_RT, JB_RT}, {GP_L3, JB_L3}, {GP_R3, JB_R3},
     };
@@ -527,8 +493,8 @@ static void pad_game_tick(void) {
 
 // in the firmware UI: the pad as navigation keys (the left stick too)
 static void pad_ui_tick(void) {
-    uint16_t b = 0;
-    usbhid_gamepad_state_t p;
+    uint32_t b = 0;
+    pad_state_t p;
     if (get_pad(&p)) {
         b = p.buttons;
         if (p.ly < -64) b |= GP_UP;
@@ -546,10 +512,11 @@ static void pad_ui_tick(void) {
 // Keys the engine has seen pressed, released for it when the settings close
 static uint32_t keys_down[8];
 
-#if defined(FRANK_UART_CONSOLE) || defined(FRANK_USB_CONSOLE)
-// Bench console on UART0 (TW: UART1) or the native USB: a character is a key (pressed and released),
-// Enter, Backspace, Tab, Esc, ANSI arrows / Home / End / PgUp / PgDn /
-// Ins / Del / F1..F12. "~BOOT~" reboots into BOOTSEL, "~RST~" restarts.
+// The console (frank-sdk's: USB CDC or the UART, the board's): a character
+// is a key (pressed and released), Enter, Backspace, Tab, Esc, ANSI arrows /
+// Home / End / PgUp / PgDn / Ins / Del / F1..F12. "~BOOT~" (BOOTSEL), "~RST~"
+// and "~C cmd~" never get here: getchar_timeout_us() is frank-sdk's wrap,
+// which acts on them.
 static void console_tap(int key) {
     synth_key(1, key);
     synth_key(0, key);
@@ -559,13 +526,8 @@ static void console_poll(void) {
     static int esc;          // 0 none, 1 ESC seen, 2 in "ESC ["
     static int num;
     static uint32_t esc_at;
-    static char tail[8];
     int ch;
     while ((ch = getchar_timeout_us(0)) >= 0) {
-        memmove(tail, tail + 1, sizeof(tail) - 2);
-        tail[sizeof(tail) - 2] = (char)ch;
-        if (!strcmp(tail + 1, "~BOOT~")) { printf("\nrebooting to BOOTSEL\n"); sleep_ms(20); platform_reboot(true); }
-        if (!strcmp(tail + 2, "~RST~")) { printf("\nrebooting\n"); sleep_ms(20); platform_reboot(false); }
         if (esc == 1) {
             if (ch == '[' || ch == 'O') { esc = 2; num = 0; continue; }
             console_tap(KEY_ESCAPE);
@@ -606,7 +568,6 @@ static void console_poll(void) {
         esc = 0;
     }
 }
-#endif
 
 // Bench hook: a debugger writes 0x100 | key (press) or 0x200 | key
 // (release) here over SWD, the firmware takes it as a keyboard event;
@@ -625,26 +586,24 @@ static int raw_key(int *pressed, unsigned char *key) {
         *key = (unsigned char)swd;
         return 1;
     }
-#if defined(FRANK_UART_CONSOLE) || defined(FRANK_USB_CONSOLE)
+    frank_watchdog_feed();
     console_poll();
-#endif
-    ps2kbd_tick();
-    usb_poll();
-    if (ps2kbd_get_key(pressed, key)) return 1;
-    if (usbhid_wrapper_get_key(pressed, key)) return 1;
+    input_poll();
+    frank_key_t ev;
+    while (frank_input_key(&ev)) {  // USB and PS/2 keyboards: HID usages
+        uint8_t u = ev.key;
+        if (u >= 0xE4 && u <= 0xE6) u -= 4;  // right Ctrl, Shift, Alt as the left
+        const unsigned char k = hid_to_doomkey(u);
+        if (!k) continue;
+        *pressed = ev.down;
+        *key = k;
+        return 1;
+    }
     return synth_pop(pressed, key);
 }
 
-#if (defined(FRANK_UART_CONSOLE) && (defined(BOARD_M2) || defined(BOARD_Z0))) || \
-    (defined(FRANK_NO_PS2_MOUSE) && !defined(BOARD_M1))
-#define PS2_MOUSE_OFF 1  // its pins belong to the bench (console / probe UART)
-#endif
-
 int DG_GetKey(int* pressed, unsigned char* key) {
-#ifndef PS2_MOUSE_OFF
-    ps2mouse_wrapper_tick();
-#endif
-    usb_mouse_tick();
+    mouse_tick();
     pad_game_tick();
 
     while (raw_key(pressed, key)) {
@@ -661,16 +620,9 @@ int DG_GetKey(int* pressed, unsigned char* key) {
 
 // Keys for the firmware UI: no events to the engine, mouse input dropped
 int DG_UIKey(int *pressed, unsigned char *key) {
-    int16_t dx, dy;
-    int8_t wheel;
+    int dx, dy, wheel;
     uint8_t buttons;
-#ifndef PS2_MOUSE_OFF
-    ps2mouse_get_state(&dx, &dy, &wheel, &buttons);
-#else
-    (void)dx; (void)dy; (void)wheel;
-#endif
-    int udx, udy, uwheel;
-    usbhid_wrapper_get_mouse(&udx, &udy, &uwheel, &buttons);
+    frank_input_mouse(&dx, &dy, &wheel, &buttons);
     pad_ui_tick();
     fui_cfg_feed();
     return raw_key(pressed, key);
@@ -694,77 +646,10 @@ void DG_CheckSettings(void) {
             synth_key(0, k);
         }
     DG_PostMouse(0, 0, 0, 0);
-    usb_prev_buttons = 0;
+    mouse_prev_buttons = 0;
 }
 
 void DG_SetWindowTitle(const char * title) {
-}
-
-// Hard fault handler - must be before DG_Init
-#include "hardware/exception.h"
-
-#include "hardware/watchdog.h"
-#include "hardware/structs/watchdog.h"
-
-#define CRASH_MAGIC 0xDEAD0FAD
-
-/* frame: the stacked R0..R3, R12, LR, PC, xPSR of the faulting code */
-/* the whole picture of the last fault, kept across the reboot for SWD:
- * magic, R0..R3, R12, LR, PC, xPSR, R4..R11, CFSR, BFAR, MMFAR */
-uint32_t __uninitialized_ram(crash_dump)[22];
-
-static void __attribute__((used)) hard_fault_report(const uint32_t *frame, const uint32_t *r4_r11) {
-    crash_dump[0] = CRASH_MAGIC;
-    for (int i = 0; i < 8; i++) crash_dump[1 + i] = frame[i];
-    for (int i = 0; i < 8; i++) crash_dump[9 + i] = r4_r11[i];
-    crash_dump[17] = *(volatile uint32_t *)0xE000ED28;
-    crash_dump[18] = *(volatile uint32_t *)0xE000ED38;
-    crash_dump[19] = *(volatile uint32_t *)0xE000ED34;
-    // Save crash info to watchdog scratch registers (survive reboot)
-    watchdog_hw->scratch[0] = CRASH_MAGIC;
-    watchdog_hw->scratch[1] = frame[6];                         // PC
-    watchdog_hw->scratch[2] = frame[5];                         // LR
-    watchdog_hw->scratch[3] = *(volatile uint32_t *)0xE000ED28; // CFSR
-    watchdog_hw->scratch[4] = *(volatile uint32_t *)0xE000ED38; // BFAR
-    watchdog_hw->scratch[5] = frame[0];                         // R0
-
-    // Reboot, core 1 stopped and the PSRAM in SPI mode for the boot ROM
-    platform_reboot(false);
-}
-
-/* the frame is on MSP or PSP, as EXC_RETURN bit 2 says, before any push */
-static void __attribute__((naked)) hard_fault_handler(void) {
-    __asm volatile(
-        "tst lr, #4\n"
-        "ite eq\n"
-        "mrseq r0, msp\n"
-        "mrsne r0, psp\n"
-        "push {r4-r11}\n"
-        "mov r1, sp\n"
-        "b hard_fault_report\n");
-}
-
-void install_fault_handler(void) {
-    exception_set_exclusive_handler(HARDFAULT_EXCEPTION, hard_fault_handler);
-}
-
-// Call early in main to check for crash report from previous boot
-void check_crash_report(void) {
-    if (watchdog_hw->scratch[0] == CRASH_MAGIC) {
-        printf("\n*** CRASH REPORT FROM PREVIOUS BOOT ***\n");
-        printf("PC=0x%08lx  LR=0x%08lx\n",
-               (unsigned long)watchdog_hw->scratch[1],
-               (unsigned long)watchdog_hw->scratch[2]);
-        printf("CFSR=0x%08lx  BFAR=0x%08lx  R0=0x%08lx\n",
-               (unsigned long)watchdog_hw->scratch[3],
-               (unsigned long)watchdog_hw->scratch[4],
-               (unsigned long)watchdog_hw->scratch[5]);
-        // Clear so we don't print again
-        watchdog_hw->scratch[0] = 0;
-        printf("Use: arm-none-eabi-addr2line -e frank-idtech1.elf 0x%08lx\n",
-               (unsigned long)watchdog_hw->scratch[1]);
-        printf("***\n\n");
-    }
 }
 
 // I_System implementations
@@ -775,7 +660,11 @@ void I_Error(const char *error, ...) {
     vprintf(error, argptr);
     va_end(argptr);
     printf("\n");
-    while(1) tight_loop_contents();
+    for (;;) {  // the message stays on the console; ~RST~ still works
+        frank_watchdog_feed();
+        frank_console_poll(NULL, NULL);
+        sleep_ms(10);
+    }
 }
 
 void *I_Realloc(void *ptr, size_t size) {

@@ -192,13 +192,15 @@ static void set_shift_x(int v) { fui_cfg.shift_x = v; fui_cfg_apply_shift(); }
 static int get_shift_y(void) { return fui_cfg.shift_y; }
 static void set_shift_y(int v) { fui_cfg.shift_y = v; fui_cfg_apply_shift(); }
 
-static const int cpu_mhz[] = {0, 252, 504};  // HDMI: multiples of 252 MHz
+// 640x480 wants a multiple of 126 MHz; PIO HDMI a multiple of 252 (fui_cfg.c
+// moves a 378 there up to 504)
+static const int cpu_mhz[] = {0, 252, 378, 504};
 static const int psram_mhz[] = {0, 84, 100, 133, 166};
 static int index_of(const int *a, int n, int v) {
     for (int i = 0; i < n; i++) if (a[i] == v) return i;
     return 0;
 }
-static int get_cpu(void) { return index_of(cpu_mhz, 3, fui_cfg.cpu_mhz); }
+static int get_cpu(void) { return index_of(cpu_mhz, 4, fui_cfg.cpu_mhz); }
 static void set_cpu(int v) {
     fui_cfg.cpu_mhz = cpu_mhz[v];
     snprintf(status_msg, sizeof(status_msg), "Save, then restart");
@@ -209,6 +211,18 @@ static void set_psram(int v) {
     snprintf(status_msg, sizeof(status_msg), "Save, then restart");
 }
 static int get_audio(void) { return fui_cfg.audio; }
+static bool is_composite(void) {
+#if FRANK_VIDEO_OUT_COMPOSITE
+    return true;
+#else
+    return false;
+#endif
+}
+static int get_tv(void) { return fui_cfg.tv_pal; }
+static void set_tv(int v) {
+    fui_cfg.tv_pal = v;
+    snprintf(status_msg, sizeof(status_msg), "Save, then restart");
+}
 static void set_audio(int v) {
     fui_cfg.audio = v;
     snprintf(status_msg, sizeof(status_msg), "Save, then restart");
@@ -236,8 +250,9 @@ static const char *const mouseb_opts[] = {"None", "Left", "Right", "Middle"};
 static const char *const joyb_opts[] = {"None", "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "L3", "R3"};
 static const char *const stereo_opts[] = {"Stereo", "Swapped", "Mono"};
 static const char *const layout_opts[] = {"US", "UK", "German", "French"};
-static const char *const cpu_opts[] = {"Build", "252 MHz", "504 MHz"};
-static const char *const audio_opts[] = {"I2S", "HDMI"};
+static const char *const cpu_opts[] = {"Build", "252 MHz", "378 MHz", "504 MHz"};
+static const char *const audio_opts[] = {"Analog", "HDMI"};
+static const char *const tv_opts[] = {"NTSC", "PAL"};
 static const char *const psram_opts[] = {"Build", "84 MHz", "100 MHz", "133 MHz", "166 MHz"};
 
 #define KEY(l, v, vis) {l, K_KEY, .var = &v, .visible = vis, .help = "Enter, then press the\nnew key. Esc cancels."}
@@ -259,7 +274,7 @@ static const node_t audio_kids[] = {
     {"Channels", K_INT, 1, 16, .get = get_channels, .set = set_channels,
      .help = "Sounds that play at\nonce. From the next\ngame start (save\nfirst)."},
     {"Device", K_RADIO, 0, 1, .opts = audio_opts, .get = get_audio, .set = set_audio,
-     .help = "I2S: the DAC module.\nHDMI: the TV, 44.1 kHz.\nFrom the next start\n(save first)."},
+     .help = "Analog: the DAC or\nthe PWM output.\nHDMI: the TV, 44.1 kHz.\nFrom the next start\n(save first)."},
     {"Output", K_RADIO, 0, 2, .opts = stereo_opts, .var = &audio_stereo,
      .help = "Swapped: left and\nright change places.\nMono: both the same."},
 };
@@ -453,10 +468,12 @@ static const node_t display_kids[] = {
      .help = "Move the picture for\na TV that cuts the\nedges off."},
     {"Shift Y", K_INT, -32, 32, .get = get_shift_y, .set = set_shift_y,
      .help = "Move the picture up\nor down."},
+    {"TV system", K_RADIO, 0, 1, .opts = tv_opts, .visible = is_composite, .get = get_tv, .set = set_tv,
+     .help = "Composite: the TV's\ncolour system.\nFrom the next start\n(save first)."},
 };
 
 static const node_t system_kids[] = {
-    {"CPU", K_RADIO, 0, 2, .opts = cpu_opts, .get = get_cpu, .set = set_cpu,
+    {"CPU", K_RADIO, 0, 3, .opts = cpu_opts, .get = get_cpu, .set = set_cpu,
      .help = "From the next start.\nIf it fails to start,\nthe build's comes\nback by itself."},
     {"PSRAM", K_RADIO, 0, 4, .opts = psram_opts, .get = get_psram, .set = set_psram,
      .help = "From the next start.\nToo fast: crashes,\nthen the build's\nspeed comes back."},

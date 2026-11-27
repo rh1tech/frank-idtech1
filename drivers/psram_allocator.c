@@ -1,5 +1,4 @@
 #include "psram_allocator.h"
-#include "psram_allocator.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7,18 +6,30 @@
 #include <string.h>
 #include "pico/stdlib.h"
 #include "hardware/sync.h"
+#include "frank/platform.h"
 
 static spin_lock_t *psram_lock = NULL;
 
-// PSRAM is mapped to XIP_SRAM_BASE + offset
-// On RP2350, XIP base is 0x10000000.
-// Flash is at 0x10000000.
-// PSRAM (CS1) is usually mapped at 0x11000000.
+// The arena: one block of frank-sdk's PSRAM heap, all of the PSRAM but
+// ARENA_LEAVE for the firmware's other large mallocs (frank-sdk gives blocks
+// over 14 KB from PSRAM). Taken at the first allocation.
+#define ARENA_LEAVE (512 * 1024)
+static uint8_t *psram_start;
+static size_t psram_size;
+#define PSRAM_BASE ((uintptr_t)psram_start)
+#define PSRAM_SIZE psram_size
 
-#define PSRAM_BASE 0x11000000
-#define PSRAM_SIZE (8 * 1024 * 1024) // Assume 8MB
-
-static uint8_t *psram_start = (uint8_t *)PSRAM_BASE;
+static void arena_init(void) {
+    if (psram_start) return;
+    size_t n = frank_psram_size();
+    n = n > ARENA_LEAVE ? n - ARENA_LEAVE : 0;
+    for (; n >= 2 * 1024 * 1024; n -= 64 * 1024) {
+        psram_start = frank_psram_malloc(n);
+        if (psram_start) break;
+    }
+    psram_size = psram_start ? n : 0;
+    printf("PSRAM arena: %u KB at %p\n", (unsigned)(psram_size / 1024), psram_start);
+}
 // Reserve 512KB for scratch buffers at the beginning
 // 0-64KB: Scratch 1 (Decompression)
 // 64-128KB: Scratch 2 (Conversion)
@@ -29,7 +40,7 @@ static size_t psram_offset = SCRATCH_SIZE;
 // Temp allocator support
 // Some MIDI files exceed available temp memory - game continues without music
 #define TEMP_SIZE (1 * 1024 * 1024) // 1MB for temp (music)
-#define PERM_SIZE (PSRAM_SIZE - TEMP_SIZE) // 7MB for permanent
+#define PERM_SIZE (PSRAM_SIZE - TEMP_SIZE) // the rest for permanent
 static size_t psram_temp_offset = 0;
 static int psram_temp_mode = 0;
 static int psram_sram_mode = 0; // Force SRAM allocation (proper malloc/free)
@@ -81,6 +92,8 @@ void *psram_malloc(size_t size) {
     if (psram_sram_mode) {
         return malloc(size);
     }
+    arena_init();
+    if (!psram_size) return malloc(size);  // no PSRAM: whatever the heap has
 
     if (!psram_lock) {
         int lock_num = spin_lock_claim_unused(true);
@@ -130,7 +143,7 @@ void *psram_realloc(void *ptr, size_t new_size) {
     if (ptr == NULL) return psram_malloc(new_size);
     if (new_size == 0) { psram_free(ptr); return NULL; }
 
-    if ((uintptr_t)ptr >= PSRAM_BASE && (uintptr_t)ptr < (PSRAM_BASE + PSRAM_SIZE)) {
+    if (psram_size && (uintptr_t)ptr >= PSRAM_BASE && (uintptr_t)ptr < (PSRAM_BASE + PSRAM_SIZE)) {
         // It's in PSRAM
         size_t *header = (size_t *)ptr - 1;
         size_t old_size = *header;
@@ -155,16 +168,20 @@ void *psram_realloc(void *ptr, size_t new_size) {
 }
 
 void *psram_get_scratch_1(size_t size) {
-    if (size > 128 * 1024) return NULL;
+    arena_init();
+    if (size > 128 * 1024 || !psram_size) return NULL;
     return psram_start;
 }
 
 void *psram_get_scratch_2(size_t size) {
-    if (size > 128 * 1024) return NULL;
+    arena_init();
+    if (size > 128 * 1024 || !psram_size) return NULL;
     return psram_start + (128 * 1024);
 }
 
 void *psram_get_file_buffer(size_t size) {
+    arena_init();
+    if (!psram_size) return NULL;
     if (size > 256 * 1024) {
         printf("PSRAM File Buffer too small! Req: %d\n", (int)size);
         return NULL;
@@ -174,7 +191,7 @@ void *psram_get_file_buffer(size_t size) {
 
 
 void psram_free(void *ptr) {
-    if (ptr >= (void*)PSRAM_BASE && ptr < (void*)(PSRAM_BASE + PSRAM_SIZE)) {
+    if (psram_size && (uintptr_t)ptr >= PSRAM_BASE && (uintptr_t)ptr < PSRAM_BASE + PSRAM_SIZE) {
         // It's in PSRAM, do nothing (bump allocator)
         return;
     }

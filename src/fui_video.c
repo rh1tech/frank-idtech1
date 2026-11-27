@@ -20,7 +20,7 @@
 #include <string.h>
 
 #define FB_BYTES (FUI_W * FUI_H)
-#define MAX_DIRTY 8
+#define MAX_DIRTY 80   // the 32 embers apart: merged, they made one full-screen copy a frame
 
 static uint8_t *fb[2];
 static int front_idx;

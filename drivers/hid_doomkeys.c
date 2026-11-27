@@ -32,7 +32,7 @@ static const unsigned char table[256] = {
     [0x59] = KEYP_1, [0x5A] = KEYP_2, [0x5B] = KEYP_3, [0x5C] = KEYP_4, [0x5D] = KEYP_5,
     [0x5E] = KEYP_6, [0x5F] = KEYP_7, [0x60] = KEYP_8, [0x61] = KEYP_9, [0x62] = KEYP_0,
     [0x63] = KEY_DEL, [0x64] = '\\', [0x67] = KEYP_EQUALS,
-    // drivers/usbhid reports the modifiers as these, left and right merged
+    // the modifiers: the caller folds the right ones onto these (left)
     [0xE0] = KEY_FIRE, [0xE1] = KEY_RSHIFT, [0xE2] = KEY_RALT,
 };
 

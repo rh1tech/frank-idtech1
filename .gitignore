@@ -53,3 +53,7 @@ Thumbs.db
 
 # Release builds
 release/
+
+# per-variant build directories and their logs
+build-*/
+build-*.log

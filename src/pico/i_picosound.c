@@ -19,7 +19,7 @@
 //
 
 #include "fui.h"
-#include "hdmi_pio.h"
+#include "frank/audio.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -35,7 +35,6 @@
 
 #include "doomtype.h"
 #include "i_picosound.h"
-#include "audio.h"
 #include "pico/stdlib.h"
 #include "hardware/gpio.h"
 #include "hardware/sync.h"
@@ -80,73 +79,73 @@ struct channel_s
     int8_t decompressed[ADPCM_SAMPLES_PER_BLOCK_SIZE];
 };
 
-// I2S driver config
-static i2s_config_t i2s_cfg;
-
 #ifndef PICO_SOUND_BUFFER_SAMPLES
 #ifndef TICRATE
 #define TICRATE 35
 #endif
-// Each Doom tic must generate at least one buffer of audio so the mixer keeps
-// up with real time without having to block the game loop. Size the buffer to
-// cover one tic worth of samples at the current output rate.
+// One mix: a tic's worth of samples at the mixing rate
 #define PICO_SOUND_BUFFER_SAMPLES ((PICO_SOUND_SAMPLE_FREQ + (TICRATE - 1)) / TICRATE)
 #endif
 
-// Ring buffer: game loop fills ahead, DMA IRQ consumes via fill callback.
-// 4 slots gives ~114 ms of slack for jittery game tics.
-#define MIX_RING_COUNT 4
-static int16_t mix_ring[MIX_RING_COUNT][PICO_SOUND_BUFFER_SAMPLES * 2];
-static volatile uint32_t mix_rd = 0;  // read by IRQ
-static volatile uint32_t mix_wr = 0;  // written by game loop
+// The game loop mixes a tic at a time into this slot and hands it to
+// frank-sdk's output ring (frank_audio_write: I2S, PWM or HDMI), as far ahead
+// as the ring takes (FRANK_AUDIO_RING / FRANK_HDMI_AUDIO_RING in CMake).
+static int16_t mix_slot[PICO_SOUND_BUFFER_SAMPLES * 2];
+static uint32_t slot_pos = PICO_SOUND_BUFFER_SAMPLES;  // frames of the slot handed on
 
 static audio_buffer_t mix_buffer;
 
-static void setup_mix_buffer_for_slot(uint32_t slot_idx) {
-    mix_buffer.buf_storage.bytes = (uint8_t *)mix_ring[slot_idx];
+static void mix_audio_buffer(audio_buffer_t *buffer);
+
+static void mix_next_slot(void) {
+    mix_buffer.buf_storage.bytes = (uint8_t *)mix_slot;
     mix_buffer.buf_storage.size = PICO_SOUND_BUFFER_SAMPLES * 4;
     mix_buffer.buffer = &mix_buffer.buf_storage;
     mix_buffer.max_sample_count = PICO_SOUND_BUFFER_SAMPLES;
     mix_buffer.sample_count = 0;
+    mix_audio_buffer(&mix_buffer);
 }
 
-// Called from DMA IRQ — copies pre-mixed audio to DMA buffer
-static void i2s_fill_audio(int buf_index, uint32_t *buf, uint32_t frames) {
-    if (mix_rd < mix_wr) {
-        uint32_t idx = mix_rd % MIX_RING_COUNT;
-        memcpy(buf, mix_ring[idx], frames * sizeof(uint32_t));
-        __dmb();
-        mix_rd++;
-    } else {
-        // Underrun — output silence
-        memset(buf, 0, frames * sizeof(uint32_t));
-    }
-}
-
-// HDMI audio: the video line IRQ (core 1) pulls 44.1 kHz frames, four for
-// each audio packet (drivers/hdmi_pio). They come from the same ring as I2S,
-// stepped 49716/44100 a frame with linear interpolation; a slot used up is
-// handed back as i2s_fill_audio does. HDMI then paces the mixer.
+// HDMI audio is 44.1 kHz: the slot is stepped 49716/44100 a frame, with
+// linear interpolation
 #define HDMI_AUDIO_RATE 44100
 #define HDMI_STEP ((uint32_t)(((uint64_t)PICO_SOUND_SAMPLE_FREQ << 16) / HDMI_AUDIO_RATE))
-static uint32_t hdmi_pos;  // 16.16 frames into the slot being played
+static bool hdmi_out;
+static uint32_t hdmi_pos = (uint32_t)PICO_SOUND_BUFFER_SAMPLES << 16;  // 16.16 frames into the slot
 
-static uint32_t __not_in_flash_func(hdmi_source)(void) {
-    if (mix_rd == mix_wr) return 0;  // underrun: silence
-    const int16_t *s = mix_ring[mix_rd % MIX_RING_COUNT];
-    const uint32_t i = hdmi_pos >> 16, f = (hdmi_pos & 0xffff) >> 1;
-    int l = s[i * 2], r = s[i * 2 + 1];
-    if (i + 1 < PICO_SOUND_BUFFER_SAMPLES) {
-        l += ((s[i * 2 + 2] - l) * (int)f) >> 15;
-        r += ((s[i * 2 + 3] - r) * (int)f) >> 15;
+static void pump_analog(void) {
+    for (;;) {
+        if (slot_pos >= PICO_SOUND_BUFFER_SAMPLES) {
+            if (frank_audio_free() < PICO_SOUND_BUFFER_SAMPLES / 4) return;  // full enough
+            mix_next_slot();
+            slot_pos = 0;
+        }
+        const unsigned n = PICO_SOUND_BUFFER_SAMPLES - slot_pos;
+        const unsigned w = frank_audio_write((const uint32_t *)mix_slot + slot_pos, n);
+        slot_pos += w;
+        if (w < n) return;
     }
-    hdmi_pos += HDMI_STEP;
-    if ((hdmi_pos >> 16) >= PICO_SOUND_BUFFER_SAMPLES) {
-        hdmi_pos -= (uint32_t)PICO_SOUND_BUFFER_SAMPLES << 16;
-        __dmb();
-        mix_rd++;
+}
+
+static void pump_hdmi(void) {
+    uint32_t out[64];
+    while (frank_audio_free() >= 64) {
+        for (int k = 0; k < 64; k++) {
+            if ((hdmi_pos >> 16) >= PICO_SOUND_BUFFER_SAMPLES) {
+                mix_next_slot();
+                hdmi_pos -= (uint32_t)PICO_SOUND_BUFFER_SAMPLES << 16;
+            }
+            const uint32_t i = hdmi_pos >> 16, f = (hdmi_pos & 0xffff) >> 1;
+            int l = mix_slot[i * 2], r = mix_slot[i * 2 + 1];
+            if (i + 1 < PICO_SOUND_BUFFER_SAMPLES) {
+                l += ((mix_slot[i * 2 + 2] - l) * (int)f) >> 15;
+                r += ((mix_slot[i * 2 + 3] - r) * (int)f) >> 15;
+            }
+            hdmi_pos += HDMI_STEP;
+            out[k] = (uint16_t)l | (uint32_t)(uint16_t)r << 16;
+        }
+        frank_audio_write(out, 64);
     }
-    return (uint16_t)l | (uint32_t)(uint16_t)r << 16;
 }
 
 // ====== FROM ADPCM-LIB =====
@@ -591,75 +590,44 @@ static void mix_audio_buffer(audio_buffer_t *buffer)
 static void I_Pico_UpdateSound(void)
 {
     if (!sound_initialized) return;
-
-    // Pre-fill ring buffer as far ahead as possible
-    while ((mix_wr - mix_rd) < MIX_RING_COUNT) {
-        uint32_t idx = mix_wr % MIX_RING_COUNT;
-        setup_mix_buffer_for_slot(idx);
-        mix_audio_buffer(&mix_buffer);
-        __dmb();
-        mix_wr++;
-    }
+    // as far ahead as the output's ring takes
+    if (hdmi_out) pump_hdmi();
+    else pump_analog();
 }
 
 static void I_Pico_ShutdownSound(void)
 {
-    if (!sound_initialized)
-    {
-        return;
-    }
-    i2s_deinit(&i2s_cfg);
-    sound_initialized = false;
+    sound_initialized = false;  // the output keeps running, on silence
 }
 
 static boolean I_Pico_InitSound(boolean _use_sfx_prefix)
 {
+    static int out = -1;
+    static bool started;
     use_sfx_prefix = _use_sfx_prefix;
 
-    if (fui_cfg.audio == FUI_AUDIO_HDMI) {  // F12 > Audio > Device
-        memset(mix_ring, 0, sizeof(mix_ring));
-        mix_rd = 0;
-        mix_wr = 0;
-        hdmi_pos = 0;
-        hdmi_pio_set_audio_source(hdmi_source);
-        sound_initialized = true;
-        printf("I_Pico_InitSound: HDMI audio (%d Hz from %d Hz)\n", HDMI_AUDIO_RATE,
-               PICO_SOUND_SAMPLE_FREQ);
-        return true;
-    }
-
-    i2s_cfg = (i2s_config_t){
-        .sample_freq = PICO_SOUND_SAMPLE_FREQ,
-        .channel_count = 2,
-        .data_pin = PICO_AUDIO_I2S_DATA_PIN,
-        .clock_pin_base = PICO_AUDIO_I2S_CLOCK_PIN_BASE,
-#ifdef AUDIO_PIO
-        .pio = AUDIO_PIO,
-#else
-        .pio = pio0,
+    // once: frank-sdk's output claims its PIO, DMA and pins for good
+    if (!started) {
+        started = true;
+#if !FRANK_VIDEO_OUT_VGA && !FRANK_VIDEO_OUT_COMPOSITE
+        if (fui_cfg.audio == FUI_AUDIO_HDMI)  // F12 > Audio > Device
+            out = frank_audio_init(FRANK_AUDIO_HDMI, HDMI_AUDIO_RATE);
 #endif
-        .dma_trans_count = PICO_SOUND_BUFFER_SAMPLES,
-        .volume = 0, // max volume (no attenuation)
-    };
-
-    printf("I_Pico_InitSound: I2S init (PIO0 pins D%d CLK%d, %d Hz, %d samples/buf, ring=%d)\n",
-           PICO_AUDIO_I2S_DATA_PIN,
-           PICO_AUDIO_I2S_CLOCK_PIN_BASE,
-           PICO_SOUND_SAMPLE_FREQ,
-           PICO_SOUND_BUFFER_SAMPLES,
-           MIX_RING_COUNT);
-
-    i2s_init(&i2s_cfg);
-
-    // Pre-fill all ring buffer slots with silence, then register fill callback
-    memset(mix_ring, 0, sizeof(mix_ring));
-    mix_rd = 0;
-    mix_wr = 0;
-    i2s_set_fill_callback(i2s_fill_audio);
-    i2s_start();
-
+        // the board's DAC or PWM; HDMI on a board with neither (FN)
+        if (out < 0) out = frank_audio_init(FRANK_AUDIO_AUTO, PICO_SOUND_SAMPLE_FREQ);
+#if FRANK_VIDEO_OUT_VGA || FRANK_VIDEO_OUT_COMPOSITE
+        if (out == FRANK_AUDIO_HDMI) out = -1;  // nothing carries it
+#endif
+    }
+    if (out < 0) {
+        printf("I_Pico_InitSound: no sound output\n");
+        return false;
+    }
+    hdmi_out = out == FRANK_AUDIO_HDMI;
+    slot_pos = PICO_SOUND_BUFFER_SAMPLES;
+    hdmi_pos = (uint32_t)PICO_SOUND_BUFFER_SAMPLES << 16;
     sound_initialized = true;
-    printf("I_Pico_InitSound: initialization complete\n");
+    printf("I_Pico_InitSound: %s, mixing at %d Hz\n", frank_audio_name(), PICO_SOUND_SAMPLE_FREQ);
     return true;
 }
 

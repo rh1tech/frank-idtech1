@@ -81,9 +81,11 @@ typedef struct {
     int keyboard;         // layout: 0 US, 1 UK, 2 DE, 3 FR
     char autostart[16];   // a WAD to start at boot, "" for the selector
     int audio;            // the sound output, from the next start: FUI_AUDIO_*
+    int tv_pal;           // composite: PAL (1) or NTSC (0), from the next start
 } fui_cfg_t;
 
-enum { FUI_AUDIO_I2S = 0, FUI_AUDIO_HDMI = 1 };
+// analog: the board's I2S DAC or PWM (frank-sdk finds which); HDMI: the TV
+enum { FUI_AUDIO_ANALOG = 0, FUI_AUDIO_HDMI = 1 };
 
 extern fui_cfg_t fui_cfg;
 extern bool fui_clocks_reverted;  // the last boot with custom clocks failed

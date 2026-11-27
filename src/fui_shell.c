@@ -17,21 +17,15 @@
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
 #include "hardware/structs/qmi.h"
+#include "frank/audio.h"
+#include "frank/video.h"
 #include <stdio.h>
 #include <string.h>
 
 #ifndef FRANK_VERSION
 #define FRANK_VERSION "?"
 #endif
-#if defined(BOARD_Z0)
-#define BOARD_NAME "Z0"
-#elif defined(BOARD_TW)
-#define BOARD_NAME "TW"
-#elif defined(BOARD_M2)
-#define BOARD_NAME "M2"
-#else
-#define BOARD_NAME "M1"
-#endif
+#define BOARD_NAME FRANK_BOARD_ID  // frank-sdk's board header: "M2", "NX"...
 
 /* palette */
 enum {
@@ -201,9 +195,22 @@ static void footer(const char *hint) {
         const unsigned sys = (unsigned)(clock_get_hz(clk_sys) / 1000000);
         const unsigned m1 = (qmi_hw->m[1].timing & QMI_M1_TIMING_CLKDIV_BITS) >> QMI_M1_TIMING_CLKDIV_LSB;
         const unsigned m0 = (qmi_hw->m[0].timing & QMI_M0_TIMING_CLKDIV_BITS) >> QMI_M0_TIMING_CLKDIV_LSB;
-        snprintf(line, sizeof(line), "%s  CPU %u  PSRAM %u  FLASH %u  %s", BOARD_NAME, sys,
-                 m1 ? sys / m1 : 0, m0 ? sys / m0 : 0,
-                 fui_cfg.audio == FUI_AUDIO_HDMI ? "HDMI" : "I2S");
+        char snd[8];
+        const char *a = frank_audio_name();
+        int i = 0;
+        for (; a[i] && i < 7; i++) snd[i] = (char)(a[i] >= 'a' && a[i] <= 'z' ? a[i] - 32 : a[i]);
+        snd[i] = 0;
+#if FRANK_VIDEO_OUT_VGA
+        const char *vid = "VGA";
+#elif FRANK_VIDEO_OUT_COMPOSITE
+        const char *vid = "TV";
+#else
+        const char *vid = "HDMI";
+#endif
+        /* one line inside the panel: 42 characters at most */
+        snprintf(line, sizeof(line), "%s %s CPU %u PSRAM %u FLASH %u%s%s", BOARD_NAME, vid, sys,
+                 m1 ? sys / m1 : 0, m0 ? sys / m0 : 0, strcmp(snd, "NONE") ? " " : "",
+                 strcmp(snd, "NONE") ? snd : "");
         fui_text_center(TX0, TX1, FOOT_Y, line, C_DIM);
     }
     fui_text_center(TX0, TX1, FOOT_Y + 11, "Port (c) 2026 Mikhail Matveev", C_TEXT);
@@ -341,5 +348,9 @@ void fui_shell_error(const char *title, const char *line1, const char *line2, co
         embers_step();
         fui_present();
         if (frames == 90) fui_cfg_boot_ok();
+        /* keys dropped, the console served (~BOOT~, ~RST~), the watchdog fed:
+         * waiting here for a restart is not a hang */
+        while (fui_key(0) >= 0) {}
+        fui_cfg_feed();
     }
 }
