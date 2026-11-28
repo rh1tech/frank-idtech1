@@ -54,7 +54,11 @@ static void load(void) {
         else if (!strcmp(line, "shift_y")) fui_cfg.shift_y = n;
         else if (!strcmp(line, "keyboard")) fui_cfg.keyboard = n;
         else if (!strcmp(line, "autostart")) snprintf(fui_cfg.autostart, sizeof(fui_cfg.autostart), "%s", v);
-        else if (!strcmp(line, "audio")) fui_cfg.audio = !strcmp(v, "hdmi") ? FUI_AUDIO_HDMI : FUI_AUDIO_ANALOG;
+        else if (!strcmp(line, "audio")) {
+            fui_cfg.audio = FUI_AUDIO_ANALOG;   // "analog", "auto", "i2s" and anything unknown
+            for (int k = 0; k < FUI_AUDIO_COUNT; k++)
+                if (!strcmp(v, fui_audio_names[k])) fui_cfg.audio = k;
+        }
         else if (!strcmp(line, "tv")) fui_cfg.tv_pal = !strcmp(v, "pal");
         else if (!strcmp(line, "clock_try")) clock_try = n != 0;
     }
@@ -66,7 +70,7 @@ static bool write(bool try_mark) {
     if (f_open(&f, INI_PATH, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return false;
     f_printf(&f, "cpu_mhz=%d\npsram_mhz=%d\nshift_x=%d\nshift_y=%d\nkeyboard=%d\nautostart=%s\naudio=%s\ntv=%s\nclock_try=%d\n",
              fui_cfg.cpu_mhz, fui_cfg.psram_mhz, fui_cfg.shift_x, fui_cfg.shift_y, fui_cfg.keyboard,
-             fui_cfg.autostart, fui_cfg.audio == FUI_AUDIO_HDMI ? "hdmi" : "analog",
+             fui_cfg.autostart, fui_audio_names[fui_cfg.audio < FUI_AUDIO_COUNT ? fui_cfg.audio : 0],
              fui_cfg.tv_pal ? "pal" : "ntsc", try_mark ? 1 : 0);
     return f_close(&f) == FR_OK;
 }
@@ -98,8 +102,25 @@ static int fit_cpu(int mhz) {
     return mhz;
 }
 
+const char *const fui_audio_names[FUI_AUDIO_COUNT] = {"auto", "hdmi", "speaker", "headphones", "hat"};
+
+// "~C audio auto|hdmi|speaker|headphones|hat~": the sound output from the
+// next start, saved (the bench)
+static void cmd_audio(const char *args) {
+    int k = 0;
+    while (k < FUI_AUDIO_COUNT && strcmp(args, fui_audio_names[k])) k++;
+    if (!strcmp(args, "analog")) k = FUI_AUDIO_ANALOG;
+    if (k == FUI_AUDIO_COUNT) {
+        printf("audio: %s (audio auto|hdmi|speaker|headphones|hat)\n", fui_audio_names[fui_cfg.audio]);
+        return;
+    }
+    fui_cfg.audio = k;
+    printf("audio: %s from the next start, %s\n", fui_audio_names[k], write(false) ? "saved" : "NOT saved");
+}
+
 bool fui_cfg_boot(void) {
     load();
+    frank_console_add("audio", cmd_audio, "auto|hdmi|speaker|headphones|hat: the sound output from the next start (saved)");
     keyboard_layout = fui_cfg.keyboard;
     fui_cfg.cpu_mhz = fui_cfg.cpu_mhz ? fit_cpu(fui_cfg.cpu_mhz) : 0;
 

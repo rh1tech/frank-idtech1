@@ -13,6 +13,7 @@
  */
 
 #include "fui.h"
+#include "frank/audio.h"
 #include "doomkeys.h"
 #include "i_video.h"
 #include "i_system.h"
@@ -76,6 +77,7 @@ typedef struct node {
     const struct node *kids;     /* K_SUB */
     int nkids;
     bool (*visible)(void);
+    bool (*opt_ok)(int v);       /* K_RADIO: the values this board has, or all */
     int *var;                    /* the setting itself, or get/set */
     int (*get)(void);
     void (*set)(int v);
@@ -211,6 +213,20 @@ static void set_psram(int v) {
     snprintf(status_msg, sizeof(status_msg), "Save, then restart");
 }
 static int get_audio(void) { return fui_cfg.audio; }
+/* the outputs this board has. The HAT by its board file, not by asking the
+ * bus: its I2C pins may be the PS/2 port (Z0), probed while it runs. */
+static bool audio_ok(int v) {
+    switch (v) {
+    case FUI_AUDIO_ANALOG: return true;
+    case FUI_AUDIO_HDMI: return frank_audio_available(FRANK_AUDIO_HDMI);
+    case FUI_AUDIO_SPEAKER: return frank_audio_available(FRANK_AUDIO_SPEAKER);
+    case FUI_AUDIO_HEADPHONES: return frank_audio_available(FRANK_AUDIO_HEADPHONES);
+#ifdef FRANK_HAS_AUDIO_HAT
+    case FUI_AUDIO_HAT: return true;
+#endif
+    default: return false;
+    }
+}
 static bool is_composite(void) {
 #if FRANK_VIDEO_OUT_COMPOSITE
     return true;
@@ -225,17 +241,22 @@ static void set_tv(int v) {
 }
 static void set_audio(int v) {
     fui_cfg.audio = v;
-    snprintf(status_msg, sizeof(status_msg), "Save, then restart");
+    snprintf(status_msg, sizeof(status_msg), "From closing this window");
 }
 static int get_autostart(void) { return dg_current_wad[0] && !strcmp(fui_cfg.autostart, dg_current_wad); }
 static void set_autostart(int v) {
     snprintf(fui_cfg.autostart, sizeof(fui_cfg.autostart), "%s", v ? dg_current_wad : "");
 }
 
+static void notice(const char *title, const char *line1, const char *line2);
+
 static void do_save(void) {
     M_SaveDefaults();
     const bool ok = fui_cfg_save();
     snprintf(status_msg, sizeof(status_msg), ok ? "Saved to the card" : "Card write failed");
+    /* a box, not only the status line: that one is easy to miss */
+    if (ok) notice("Saved", "The settings are saved", "to the SD card.");
+    else notice("Not saved", "The SD card write failed:", "is the card in, not locked?");
 }
 
 static bool confirm(const char *title, const char *text);
@@ -251,7 +272,7 @@ static const char *const joyb_opts[] = {"None", "A", "B", "X", "Y", "LB", "RB", 
 static const char *const stereo_opts[] = {"Stereo", "Swapped", "Mono"};
 static const char *const layout_opts[] = {"US", "UK", "German", "French"};
 static const char *const cpu_opts[] = {"Build", "252 MHz", "378 MHz", "504 MHz"};
-static const char *const audio_opts[] = {"Analog", "HDMI"};
+static const char *const audio_opts[] = {"Auto", "HDMI", "Speaker", "Headphones", "HAT"};
 static const char *const tv_opts[] = {"NTSC", "PAL"};
 static const char *const psram_opts[] = {"Build", "84 MHz", "100 MHz", "133 MHz", "166 MHz"};
 
@@ -273,8 +294,8 @@ static const node_t audio_kids[] = {
      .help = "Strife's spoken\ndialogue."},
     {"Channels", K_INT, 1, 16, .get = get_channels, .set = set_channels,
      .help = "Sounds that play at\nonce. From the next\ngame start (save\nfirst)."},
-    {"Device", K_RADIO, 0, 1, .opts = audio_opts, .get = get_audio, .set = set_audio,
-     .help = "Analog: the DAC or\nthe PWM output.\nHDMI: the TV, 44.1 kHz.\nFrom the next start\n(save first)."},
+    {"Device", K_RADIO, 0, 4, .opts = audio_opts, .opt_ok = audio_ok, .get = get_audio, .set = set_audio,
+     .help = "Auto: a HAT, the DAC\nor PWM. HDMI: the TV.\nSpeaker, Headphones:\nthe board's codec.\nHAT: a PCM5122 DAC.\nOn closing settings."},
     {"Output", K_RADIO, 0, 2, .opts = stereo_opts, .var = &audio_stereo,
      .help = "Swapped: left and\nright change places.\nMono: both the same."},
 };
@@ -646,9 +667,11 @@ static void draw_right(const node_t *n) {
         const int count = n->kind == K_BOOL ? 2 : n->hi - n->lo + 1;
         const int v = node_get(n);
         const int step = count > 6 ? 11 : 13;
-        for (int i = 0; i < count; i++, y += step) {
+        for (int i = 0; i < count; i++) {
+            if (n->kind == K_RADIO && n->opt_ok && !n->opt_ok(lo + i)) continue;
             mx_knob(ix, y, v == lo + i);
             fui_text(ix + 20, y + 1, opts[i], v == lo + i ? U_WHITE : U_TEXT);
+            y += step;
         }
         y += 6;
         break;
@@ -770,6 +793,21 @@ static bool confirm(const char *title, const char *text) {
     return false;
 }
 
+/* a message with OK; any key closes it */
+static void notice(const char *title, const char *line1, const char *line2) {
+    const int w = 220, h = 74;
+    const int x0 = (FUI_W - w) / 2, y0 = (FUI_H - h) / 2;
+    char t[40];
+    snprintf(t, sizeof(t), "IDTECH1: %s", title);
+    fui_key_flush();
+    window(x0, y0, x0 + w, y0 + h, t, NULL);
+    fui_text_center(x0, x0 + w, y0 + 20, line1, U_TEXT);
+    if (line2) fui_text_center(x0, x0 + w, y0 + 31, line2, U_TEXT);
+    button(x0 + w / 2, y0 + h - 23, "OK", true);
+    fui_present();
+    fui_key(-1);
+}
+
 /* ---- the session ---- */
 
 static void adjust(const node_t *n, int dir) {
@@ -781,7 +819,12 @@ static void adjust(const node_t *n, int dir) {
         node_set(n, !v);
     } else if (n->kind == K_RADIO) {
         const int span = n->hi - n->lo + 1;
-        node_set(n, n->lo + ((v - n->lo + dir) % span + span) % span);
+        int nv = v;
+        for (int k = 0; k < span; k++) {   /* the next value the board has */
+            nv = n->lo + ((nv - n->lo + dir) % span + span) % span;
+            if (!n->opt_ok || n->opt_ok(nv)) break;
+        }
+        node_set(n, nv);
     }
 }
 

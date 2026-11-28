@@ -629,6 +629,8 @@ int DG_UIKey(int *pressed, unsigned char *key) {
 }
 
 // I_StartTic, after the engine's events: the F12 settings window
+void I_PicoSoundReopen(void);  // src/pico/i_picosound.c
+
 void DG_CheckSettings(void) {
     if (!settings_requested) return;
     settings_requested = false;
@@ -636,6 +638,7 @@ void DG_CheckSettings(void) {
     pad_post_joystick(0, 0, 0, 0, 0);  // nothing held while the game waits
     pad_joy_sent = false;
     fui_settings_run();
+    I_PicoSoundReopen();  // a changed sound output, from now
     paused_ms += to_ms_since_boot(get_absolute_time()) - t0;
     // the engine gets its key-ups and an idle mouse; the pad's keys are
     // released by the context change

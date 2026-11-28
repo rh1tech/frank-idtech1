@@ -13,9 +13,12 @@ message(STATUS "Game: ${GAME}")
 
 # The board: every frank-sdk board with a picture (frank-sdk/boards/*.yaml).
 # Not C2 (experimental), SL (no video), nor the run-time targets GA/GB/XT.
-set(IDTECH_BOARDS M1 M2 NX FZ FN Z0 PC TW AF)
+set(IDTECH_BOARDS M1 M2 NA NB FZ FN Z0 PC TW AF OL)
 set(FRANK_BOARD "M2" CACHE STRING "Board: ${IDTECH_BOARDS}")
 string(TOUPPER "${FRANK_BOARD}" FRANK_BOARD)
+if(FRANK_BOARD STREQUAL "NX")   # FRANK Next rev A, before rev B came
+    set(FRANK_BOARD NA CACHE STRING "Board: ${IDTECH_BOARDS}" FORCE)
+endif()
 if(NOT FRANK_BOARD IN_LIST IDTECH_BOARDS)
     message(FATAL_ERROR "frank-idtech1: FRANK_BOARD must be one of ${IDTECH_BOARDS}")
 endif()
@@ -23,20 +26,20 @@ endif()
 # frank-sdk: the submodule, or a checkout next to it while both change
 set(FRANK_SDK_PATH "${CMAKE_CURRENT_LIST_DIR}/frank-sdk" CACHE PATH "frank-sdk checkout")
 
-# The USB ports. Where the native port is the only USB host (M1, M2, PC, NX,
-# TW) it stays the keyboard/mouse/gamepad host, as before the SDK: no console
-# on M1/M2/PC (their UART0 pins are a PS/2 port), the UART on NX (GPIO45/46)
+# The USB ports. Where the native port is the only USB host (M1, M2, PC, NA,
+# NB, TW) it stays the keyboard/mouse/gamepad host, as before the SDK: no console
+# on M1/M2/PC (their UART0 pins are a PS/2 port), the UART on NA/NB (GPIO45/46)
 # and TW (UART1, its CH340C). A bench build takes -DFRANK_CONSOLE=usb (the
 # native port is then the console, PS/2 the keyboard). Z0, FN, FZ, AF keep the
 # SDK's choice: the console on the native port, the host on PIO-USB.
 if(NOT DEFINED FRANK_CONSOLE)
     if(FRANK_BOARD MATCHES "^(M1|M2|PC)$")
         set(FRANK_CONSOLE none CACHE STRING "Console: usb, uart or none")
-    elseif(FRANK_BOARD MATCHES "^(NX|TW)$")
+    elseif(FRANK_BOARD MATCHES "^(NA|NB|TW|OL)$")
         set(FRANK_CONSOLE uart CACHE STRING "Console: usb, uart or none")
     endif()
 endif()
-if(NOT DEFINED FRANK_USB_HOST AND FRANK_BOARD MATCHES "^(M1|M2|PC|NX|TW)$")
+if(NOT DEFINED FRANK_USB_HOST AND FRANK_BOARD MATCHES "^(M1|M2|PC|NA|NB|TW|OL)$")
     if(FRANK_CONSOLE STREQUAL "usb")
         set(FRANK_USB_HOST none CACHE STRING "USB host: native, pio or none")
     else()

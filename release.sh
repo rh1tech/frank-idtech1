@@ -2,7 +2,7 @@
 #
 # release.sh - Build release variants of frank-idtech1
 #
-# Creates UF2 files for every frank-sdk board with a picture (M1 M2 NX FZ FN
+# Creates UF2 files for every frank-sdk board with a picture (M1 M2 NA NB FZ FN
 # Z0 PC TW AF), each output it has (HDMI; VGA on M1/M2/PC, both back-ends on
 # M2/PC; composite on M2), overclocked and not.
 #
@@ -99,7 +99,7 @@ mkdir -p "$RELEASE_DIR"
 # at 504 MHz only. VGA: hstx (DispHSTX, GPIO12-19) and pio (any pins).
 CONFIGS=()
 for oc in ON OFF; do
-    for b in M1 M2 NX FZ FN Z0 PC TW AF; do CONFIGS+=("$b hdmi $oc"); done
+    for b in M1 M2 NA NB FZ FN Z0 PC TW AF OL; do CONFIGS+=("$b hdmi $oc"); done
     CONFIGS+=("M2 vga $oc hstx" "M2 vga $oc pio" "PC vga $oc hstx" "PC vga $oc pio" "M1 vga $oc pio")
 done
 CONFIGS+=("M2 composite ON")

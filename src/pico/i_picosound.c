@@ -600,30 +600,62 @@ static void I_Pico_ShutdownSound(void)
     sound_initialized = false;  // the output keeps running, on silence
 }
 
+/* The output the settings ask for (F12 > Audio > Device), through
+ * frank-sdk: HDMI where there is a picture to carry it, the codec's speaker
+ * or headphones, the HAT, else frank-sdk's own choice. again: the output
+ * that plays is stopped first (frank_audio_switch). */
+static int open_output(bool again) {
+    int (*open)(frank_audio_out_t, uint32_t) = again ? frank_audio_switch : frank_audio_init;
+    int out = -1;
+#if !FRANK_VIDEO_OUT_VGA && !FRANK_VIDEO_OUT_COMPOSITE
+    if (fui_cfg.audio == FUI_AUDIO_HDMI) out = open(FRANK_AUDIO_HDMI, HDMI_AUDIO_RATE);
+#endif
+    static const frank_audio_out_t pick[FUI_AUDIO_COUNT] = {
+        [FUI_AUDIO_SPEAKER] = FRANK_AUDIO_SPEAKER, [FUI_AUDIO_HEADPHONES] = FRANK_AUDIO_HEADPHONES,
+        [FUI_AUDIO_HAT] = FRANK_AUDIO_HAT,
+    };
+    if (out < 0 && fui_cfg.audio < FUI_AUDIO_COUNT && pick[fui_cfg.audio] &&
+        frank_audio_available(pick[fui_cfg.audio]))
+        out = open(pick[fui_cfg.audio], PICO_SOUND_SAMPLE_FREQ);
+    // the board's DAC or PWM; HDMI on a board with neither (FN)
+    if (out < 0) out = open(FRANK_AUDIO_AUTO, PICO_SOUND_SAMPLE_FREQ);
+#if FRANK_VIDEO_OUT_VGA || FRANK_VIDEO_OUT_COMPOSITE
+    if (out == FRANK_AUDIO_HDMI) out = -1;  // nothing carries it
+#endif
+    hdmi_out = out == FRANK_AUDIO_HDMI;
+    slot_pos = PICO_SOUND_BUFFER_SAMPLES;
+    hdmi_pos = (uint32_t)PICO_SOUND_BUFFER_SAMPLES << 16;
+    return out;
+}
+
+static int audio_out = -1;
+static int audio_opened_for = -1;   /* the setting the output was opened for */
+
+/* After the settings window: a changed Device takes effect now */
+void I_PicoSoundReopen(void) {
+    if (audio_opened_for < 0 || fui_cfg.audio == audio_opened_for) return;
+    const bool was = sound_initialized;
+    sound_initialized = false;   /* no mixing into the ring while it changes hands */
+    audio_out = open_output(true);
+    audio_opened_for = fui_cfg.audio;
+    sound_initialized = was && audio_out >= 0;
+    printf("I_PicoSoundReopen: %s\n", audio_out >= 0 ? frank_audio_name() : "no sound output");
+}
+
 static boolean I_Pico_InitSound(boolean _use_sfx_prefix)
 {
-    static int out = -1;
-    static bool started;
     use_sfx_prefix = _use_sfx_prefix;
 
-    // once: frank-sdk's output claims its PIO, DMA and pins for good
-    if (!started) {
-        started = true;
-#if !FRANK_VIDEO_OUT_VGA && !FRANK_VIDEO_OUT_COMPOSITE
-        if (fui_cfg.audio == FUI_AUDIO_HDMI)  // F12 > Audio > Device
-            out = frank_audio_init(FRANK_AUDIO_HDMI, HDMI_AUDIO_RATE);
-#endif
-        // the board's DAC or PWM; HDMI on a board with neither (FN)
-        if (out < 0) out = frank_audio_init(FRANK_AUDIO_AUTO, PICO_SOUND_SAMPLE_FREQ);
-#if FRANK_VIDEO_OUT_VGA || FRANK_VIDEO_OUT_COMPOSITE
-        if (out == FRANK_AUDIO_HDMI) out = -1;  // nothing carries it
-#endif
+    // once: frank-sdk's output claims its PIO, DMA and pins until switched
+    if (audio_opened_for < 0) {
+        audio_out = open_output(false);
+        audio_opened_for = fui_cfg.audio;
     }
-    if (out < 0) {
+    if (audio_out < 0) {
         printf("I_Pico_InitSound: no sound output\n");
         return false;
     }
-    hdmi_out = out == FRANK_AUDIO_HDMI;
+    hdmi_out = audio_out == FRANK_AUDIO_HDMI;
     slot_pos = PICO_SOUND_BUFFER_SAMPLES;
     hdmi_pos = (uint32_t)PICO_SOUND_BUFFER_SAMPLES << 16;
     sound_initialized = true;

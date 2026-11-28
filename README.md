@@ -2,7 +2,7 @@
 
 Official page: **[frank.rh1.tech](https://frank.rh1.tech/)** — hub for all FRANK boards and firmware.
 
-Port of idTech1 games (Doom, Heretic, Hexen, Strife) for Raspberry Pi Pico 2 (RP2350) with HDMI output, SD card, PS/2 or USB keyboard/mouse, and OPL music.
+Port of idTech1 games (Doom, Heretic, Hexen, Strife) for Raspberry Pi Pico 2 (RP2350) with HDMI, VGA or composite output, SD card, PS/2 or USB keyboard/mouse, and OPL music.
 
 All four game engines are compiled into a single firmware binary. At startup, a WAD selector screen automatically detects available WAD files from the SD card and lets you choose which game to play.
 
@@ -27,27 +27,38 @@ All four game engines are compiled into a single firmware binary. At startup, a 
 
 ## Supported Boards
 
-This firmware is designed for RP2350-based boards with integrated HDMI, SD card, PS/2 (or USB), and PSRAM:
+The firmware is built on [frank-sdk](https://github.com/rh1tech/frank-sdk), and runs on every board it supports that has a picture output:
 
-- **[FRANK](https://rh1.tech/projects/frank?area=about)** -- A versatile development board based on RP Pico 2, HDMI output, and extensive I/O options.
-- **[Murmulator](https://murmulator.ru)** -- A compact retro-computing platform based on RP Pico 2, designed for emulators and classic games (M1 and M2 layouts).
-- **[Waveshare RP2350-PiZero](https://www.waveshare.com/rp2350-pizero.htm)** (Z0) -- An RP2350B board with HDMI, a micro SD slot, 8 MB PSRAM and a second, "PIO-USB" USB-C socket for the keyboard.
-- **[UKTailwind Pico Computer 3](https://github.com/UKTailwind/Pico-Computer-3)** (TW) -- An RP2350B board with HDMI, a micro SD slot, 8 MB PSRAM, a PCM5102A I2S DAC and a four-port USB hub.
+| ID | Board | Video | Sound | Keyboard / mouse / pad |
+|----|-------|-------|-------|------------------------|
+| M1 | Murmulator 1.x pinout (FRANK M1, M1P2) | HDMI (PIO), VGA (PIO) | I2S DAC, PWM, HDMI | USB, PS/2 |
+| M2 | [FRANK](https://rh1.tech/projects/frank?area=about) M2 / [Murmulator](https://murmulator.ru) 2.0 pinout | HDMI, VGA (HSTX or PIO), composite | I2S DAC, PWM, HDMI | USB, PS/2, NES/SNES |
+| NA | FRANK Next rev A (1.xx) | HDMI | TLV320 codec, HDMI | USB (on-board hub) |
+| NB | FRANK Next rev B (2.xx), not tested: no board built yet | HDMI | TLV320 codec, HDMI | USB (on-board hub) |
+| FZ | FRANK Z0 | HDMI | TLV320 codec (speaker or jack), PCM5122 HAT, HDMI | USB (PIO-USB) |
+| FN | FRANK Nano | HDMI | HDMI | USB (PIO-USB) |
+| Z0 | [Waveshare RP2350-PiZero](https://www.waveshare.com/rp2350-pizero.htm) | HDMI (PIO) | I2S DAC module, PCM5122 HAT, PWM, HDMI | USB (PIO-USB socket), PS/2, NES/SNES |
+| PC | [Olimex PICO-PC](https://www.olimex.com/Products/MicroPython/PICO/PICO-PC/) with a Pico 2 | HDMI, VGA (HSTX or PIO) | PWM, HDMI | USB, PS/2, NES/SNES |
+| TW | [UKTailwind Pico Computer 3](https://github.com/UKTailwind/Pico-Computer-3) | HDMI | PCM5102A, HDMI | USB (on-board hub), PS/2 |
+| AF | [Adafruit Fruit Jam](https://www.adafruit.com/product/6200) | HDMI | TLV320 codec, HDMI | USB (PIO-USB) |
+| OL | [Olimex RP2350pc](https://www.olimex.com/Products/RaspberryPi/PICO/RP2350pc/) | HDMI | ES8311 codec, HDMI | USB (on-board hub) |
 
-All of them provide the necessary peripherals out of the box -- no additional wiring required (the Z0 needs an I2S DAC module for I2S sound; HDMI sound works without one).
+The pins of each board are in frank-sdk's board pages: [docs/boards](https://github.com/rh1tech/frank-sdk/tree/main/docs/boards).
+
+The Core 2 (C2) is an experimental board and is not supported.
 
 ## Features
 
 - Single firmware binary with all four id Tech 1 engines
 - WAD selector start screen with automatic WAD detection; a WAD can be set to start at boot
-- 640x480 HDMI output via PIO (320x240 picture, line-doubled), with **HDMI audio**
-- Sound through the HDMI cable or an I2S DAC, switchable in the settings
+- 640x480 HDMI (with **HDMI audio**), VGA or PAL/NTSC composite output (320x240 picture, line-doubled)
+- Sound through HDMI, an I2S DAC, PWM, the board's codec (speaker or headphone jack) or a PCM5122 DAC HAT, switchable in the settings while a game runs
 - Full OPL2 music emulation (EMU8950 with ARM assembly optimizations)
 - 8MB QSPI PSRAM support for game data
 - SD card support for WAD files and savegames
-- PS/2 and USB keyboard and mouse input (USB host on the native USB port; on Z0 on its "PIO-USB" socket, on TW through its USB hub)
+- PS/2 and USB keyboard and mouse input (USB host on the native USB port, on a PIO-USB socket or through the board's USB hub)
 - USB gamepads: XInput (Xbox 360/One, F710 in X mode), DualShock 4, DualSense, F710 in D mode, common clones and generic HID pads; analog move, turn and look
-- NES/SNES pads on the M2 and Z0 joystick ports (TW: on its EXTERNAL I/O header)
+- NES/SNES pads on the joystick ports
 - Keyboard layouts: US, UK, German, French
 - F12 (or the pad's Back) settings window in every game, described below
 - Board settings in `frank-idtech1.ini` on the SD card; a clock that fails to start reverts to the build's by itself
@@ -55,12 +66,10 @@ All of them provide the necessary peripherals out of the box -- no additional wi
 
 ## Hardware Requirements
 
-- **Raspberry Pi Pico 2** (RP2350) or compatible board
+- One of the boards above, or a Raspberry Pi Pico 2 (RP2350) wired as one of them
 - **8MB QSPI PSRAM** (mandatory!)
-- **HDMI connector** (directly connected via resistors, no HDMI encoder needed)
-- **SD card module** (SPI mode)
-- **PS/2 or USB keyboard and mouse**
-- Optional: **I2S DAC module** (e.g., TDA1387 or PCM5102A), if sound should not go through HDMI
+- **SD card**
+- **PS/2 or USB keyboard and mouse**, or a gamepad
 
 ### PSRAM Options
 
@@ -69,72 +78,29 @@ FRANK idTech1 requires 8MB PSRAM to run. You can obtain PSRAM-equipped hardware 
 1. **Solder a PSRAM chip** on top of the Flash chip on a Pico 2 clone (SOP-8 flash chips are only available on clones, not the original Pico 2)
 2. **Build a [Nyx 2](https://rh1.tech/projects/nyx?area=nyx2)** -- a DIY RP2350 board with integrated PSRAM
 3. **Purchase a [Pimoroni Pico Plus 2](https://shop.pimoroni.com/products/pimoroni-pico-plus-2?variant=42092668289107)** -- a ready-made Pico 2 with 8MB PSRAM
-4. **Use a [Waveshare RP2350-PiZero](https://www.waveshare.com/rp2350-pizero.htm)** or a **[Pico Computer 3](https://github.com/UKTailwind/Pico-Computer-3)** -- PSRAM on board
+4. **Use a board with PSRAM on it**: FRANK Next, Z0 and Nano, Waveshare RP2350-PiZero, Pico Computer 3, Fruit Jam, Olimex RP2350pc
 
-## Board Configurations
+On M1 and M2 the PSRAM chip-select pin is found from the chip package: GPIO47 on an RP2350B, GPIO19 (M1) or GPIO8 (M2) on an RP2350A.
 
-Four GPIO layouts are supported: **M1**, **M2**, **Z0** and **TW**. On M1/M2 the PSRAM pin is auto-detected based on chip package:
-- **RP2350B**: GPIO47 (M1, M2, Z0 and TW)
-- **RP2350A**: GPIO19 (M1) or GPIO8 (M2)
+## Firmware Files
 
-### HDMI (via 270 ohm resistors)
-| Signal | M1 GPIO | M2, TW GPIO |
-|--------|---------|-------------|
-| CLK-   | 6       | 12          |
-| CLK+   | 7       | 13          |
-| D0-    | 8       | 14          |
-| D0+    | 9       | 15          |
-| D1-    | 10      | 16          |
-| D1+    | 11      | 17          |
-| D2-    | 12      | 18          |
-| D2+    | 13      | 19          |
+Each release has one UF2 per board, video output and clock:
 
-Z0: the on-board HDMI connector, data pairs on GPIO32-37 and the clock pair on GPIO38/39.
+`frank-idtech1_<board>_<output>_<MHz>_<version>.uf2`, for example `frank-idtech1_m2_hdmi_504_2_00.uf2`.
 
-### SD Card (SPI mode)
-| Signal  | M1 GPIO | M2 GPIO | Z0 GPIO | TW GPIO |
-|---------|---------|---------|---------|---------|
-| CLK     | 2       | 6       | 30      | 30      |
-| CMD     | 3       | 7       | 31      | 31      |
-| DAT0    | 4       | 4       | 40      | 28      |
-| DAT3/CS | 5       | 5       | 43      | 33      |
+| Output | Meaning |
+|--------|---------|
+| `hdmi` | HDMI, with HDMI audio |
+| `vga` | VGA through the HSTX block (M2, PC): the sharper picture |
+| `vgapio` | VGA through PIO (M1, M2, PC) |
+| `composite` | PAL/NTSC composite (M2), 504 MHz only |
 
-### PS/2 Keyboard
-| Signal | M1 GPIO | M2 GPIO | Z0 GPIO | TW GPIO |
-|--------|---------|---------|---------|---------|
-| CLK    | 0       | 2       | 2       | 2       |
-| DATA   | 1       | 3       | 3       | 3       |
+| Clock | Meaning |
+|-------|---------|
+| `504` | Overclocked (FRANK Z0: `378`, its highest) |
+| `378` | Not overclocked; `252` on PIO HDMI (M1, Z0) and on the FRANK Z0 |
 
-### PS/2 Mouse
-| Signal | M1 GPIO | M2 GPIO | Z0 GPIO | TW GPIO |
-|--------|---------|---------|---------|---------|
-| CLK    | 14      | 0       | 0       | 0       |
-| DATA   | 15      | 1       | 1       | 1       |
-
-TW has no PS/2 sockets: both ports are on its EXTERNAL I/O header, for a PS/2 adapter.
-
-### I2S Audio
-| Signal | M1 GPIO | M2 GPIO | Z0 GPIO | TW GPIO |
-|--------|---------|---------|---------|---------|
-| DATA   | 26      | 9       | 10      | 22      |
-| BCLK   | 27      | 10      | 11      | 10      |
-| LRCLK  | 28      | 11      | 12      | 11      |
-
-TW: the on-board PCM5102A and its 3.5 mm jack.
-
-### NES/SNES Pad
-| Signal | M2 GPIO | Z0 GPIO | TW GPIO |
-|--------|---------|---------|---------|
-| CLK    | 20      | 4       | 4       |
-| LATCH  | 21      | 7       | 7       |
-| DATA   | 26      | 6       | 6       |
-
-Not on M1, whose GPIO14/15 carry the PS/2 mouse.
-
-### USB
-- **M1, M2:** the Pico's own USB port is the USB host for keyboards, mice and gamepads (through an OTG adapter or a hub).
-- **Z0:** the "PIO-USB" USB-C socket (D+ GPIO28, D- GPIO29) is the USB host. The other socket ("USB") is for power and flashing.
-- **TW:** the native USB goes to the on-board four-port hub (the USB-A sockets) or to the micro USB socket, picked by the board's USB switch: hub for play, micro USB for flashing. The "USB CONSOLE" USB-C socket is a CH340C on UART1 (GPIO8/9), used by `-DFRANK_UART_CONSOLE=ON`.
+Take the overclocked image first; the other one is for a board that is not stable at 504 MHz.
 
 ## Building
 
@@ -147,65 +113,46 @@ Not on M1, whose GPIO14/15 carry the PS/2 mouse.
 ### Build Steps
 
 ```bash
-# Clone the repository
-git clone https://github.com/rh1tech/frank-idtech1.git
+git clone --recursive https://github.com/rh1tech/frank-idtech1.git
 cd frank-idtech1
 
-# Build for M1 layout (default)
-mkdir build && cd build
-cmake -DBOARD_VARIANT=M1 ..
-make -j$(nproc)
+# one image into ./build (M2 HDMI, overclocked)
+./build.sh M2
 
-# Build for M2, Z0 or TW
-cmake -DBOARD_VARIANT=M2 ..
-cmake -DBOARD_VARIANT=Z0 ..
-cmake -DBOARD_VARIANT=TW ..
+# or by hand
+cmake -S . -B build -DFRANK_BOARD=M2 -DFRANK_VIDEO_OUT=vga -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j8
 ```
 
 ### Build Options
 
 | Option | Description |
 |--------|-------------|
-| `-DBOARD_VARIANT=M1` | M1 GPIO layout (default) |
-| `-DBOARD_VARIANT=M2` | M2 GPIO layout |
-| `-DBOARD_VARIANT=Z0` | Waveshare RP2350-PiZero |
-| `-DBOARD_VARIANT=TW` | UKTailwind Pico Computer 3 |
-| `-DCPU_SPEED=504` | CPU clock in MHz: 252 or 504 (HDMI needs a multiple of 252) |
-| `-DPSRAM_SPEED=100` | PSRAM speed in MHz |
-| `-DFLASH_SPEED=66` | Flash speed in MHz |
-| `-DFRANK_Z0_PIO_USB=OFF` | Z0: USB host on the native USB socket instead of the PIO-USB one |
-| `-DFRANK_USB_CONSOLE=ON` | Development: the native USB is a serial console (`~BOOT~` reboots into BOOTSEL) instead of the USB host |
-
-Or use the build script (builds M1 by default):
-
-```bash
-./build.sh
-```
+| `-DFRANK_BOARD=M2` | The board: M1 M2 NA NB FZ FN Z0 PC TW AF OL |
+| `-DFRANK_VIDEO_OUT=hdmi` | `hdmi`, `vga` or `composite`, where the board has it |
+| `-DFRANK_VGA_BACKEND=hstx` | VGA through `hstx` (DispHSTX, GPIO12-19) or `pio` (any pins) |
+| `-DIDTECH_OVERCLOCK=ON` | ON: 504 MHz (FZ 378); OFF: 378 MHz (252 on PIO HDMI and FZ) |
+| `-DFRANK_CONSOLE=usb` | Development: the native USB is a serial console (`~BOOT~` reboots into BOOTSEL) instead of the USB host |
+| `-DFRANK_SDK_PATH=...` | Another frank-sdk checkout instead of the submodule |
 
 ### Release Builds
 
-To build all variants with version numbering:
-
 ```bash
-./release.sh
+./release.sh 2.00
 ```
 
-This creates versioned UF2 files in the `release/` directory:
-- `frank-idtech1_m1_X_XX.uf2` (504 MHz CPU, 100 MHz PSRAM)
-- `frank-idtech1_m2_X_XX.uf2` (504 MHz CPU, 100 MHz PSRAM)
-- `frank-idtech1_z0_X_XX.uf2` (504 MHz CPU, 133 MHz PSRAM, USB on the PIO-USB socket)
-- `frank-idtech1_tw_X_XX.uf2` (504 MHz CPU, 133 MHz PSRAM, USB through the on-board hub)
+builds every board, output and clock into `release/`.
 
 ### Flashing
 
 ```bash
 # With device in BOOTSEL mode:
-picotool load -v -x build/frank-idtech1.uf2
+picotool load -v -x frank-idtech1_m2_hdmi_504_2_00.uf2
 ```
 
 Or copy the UF2 file to the `RP2350` drive that appears in BOOTSEL mode.
 
-The USB port is the keyboard/mouse host (on M1/M2), so the firmware has no USB
+When the native USB port is the keyboard/mouse host, the firmware has no USB
 serial console and `picotool -f` cannot reboot it: hold BOOTSEL while
 resetting or powering up.
 
@@ -221,12 +168,13 @@ the board's settings to `frank-idtech1.ini` at the root of the card:
 
 | Key | Values | Meaning |
 |-----|--------|---------|
-| `cpu_mhz` | 0 (build), 252, 504 | CPU clock |
+| `cpu_mhz` | 0 (build), 252, 378, 504 | CPU clock |
 | `psram_mhz` | 0 (build), 84, 100, 133, 166 | PSRAM clock |
 | `shift_x`, `shift_y` | -32..32 | Picture shift |
 | `keyboard` | 0 US, 1 UK, 2 German, 3 French | Keyboard layout |
 | `autostart` | a WAD file name, or empty | WAD to start at boot |
-| `audio` | `i2s`, `hdmi` | Sound output |
+| `audio` | `auto`, `hdmi`, `speaker`, `headphones`, `hat` | Sound output (`auto`: the board's DAC or PWM) |
+| `tv` | `pal`, `ntsc` | Composite TV system |
 | `clock_try` | 0, 1 | Set while trying new clocks; a boot that doesn't reach the WAD selector goes back to the build's clocks |
 
 ### Where to Get WAD Files
@@ -312,7 +260,7 @@ the SD card. Rows that don't apply to the running game are hidden.
 | | SFX volume, Music volume | 0-15 |
 | | Voice volume | 0-15 (Strife) |
 | | Channels | 1-16 sounds at once (from the next game start) |
-| | Device | I2S (DAC module) or HDMI (44.1 kHz), from the next start |
+| | Device | Auto (the board's DAC or PWM), HDMI, Speaker, Headphones (the codec's two outputs), HAT (PCM5122); only the board's own are shown; switches at once |
 | | Output | Stereo, Swapped, Mono |
 | **Controls** | Mouse speed | 0-9 |
 | | Mouse scale | 1-8 mouse counts per game unit |
@@ -340,7 +288,8 @@ the SD card. Rows that don't apply to the running game are hidden.
 | | Dialog text | On/Off (Strife) |
 | | FPS counter | On/Off |
 | | Shift X, Shift Y | -32..32 pixels, for a TV that cuts the edges off |
-| **System** | CPU | Build, 252 MHz, 504 MHz (from the next start) |
+| | TV system | PAL, NTSC (composite builds) |
+| **System** | CPU | Build, 252, 378, 504 MHz, those the build's output can take (from the next start) |
 | | PSRAM | Build, 84, 100, 133, 166 MHz (from the next start) |
 | | Start at boot | Start the running WAD at boot; a key within 3 s shows the list |
 | **Save settings** | | Writes the game's config file and `frank-idtech1.ini` |
@@ -359,9 +308,7 @@ This project is based on:
 - [doomgeneric](https://github.com/ozkl/doomgeneric) by ozkl
 - [rp2040-doom](https://github.com/kilograham/rp2040-doom) by Graham Sanderson (OPL and Pico optimizations)
 - [EMU8950](https://github.com/digital-sound-antiques/emu8950) by Mitsutaka Okazaki (OPL2 emulator)
-- [Pico-PIO-USB](https://github.com/sekigon-gonnoc/Pico-PIO-USB) by sekigon-gonnoc (USB host on PIO, MIT)
-- HDMI data island packets from [pico_hdmi](drivers/hdmi/LICENSE.pico_hdmi) (public domain)
-- Gamepad drivers from pico-speccy, NES/SNES pad driver from murmgenesis
+- [frank-sdk](https://github.com/rh1tech/frank-sdk) (MIT): the board support, video, audio, input and storage drivers, with their own credits (Pico-PIO-USB, DispHSTX, pico_hdmi, pico-speccy, murmgenesis)
 
 ## Author
 
