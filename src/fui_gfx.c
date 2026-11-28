@@ -33,7 +33,8 @@ static const uint8_t *glyph(char ch) {
     return font6x8[u - 32];
 }
 
-int fui_text_n(int x, int y, const char *s, int max_chars, uint8_t c) {
+/* grad: row r of a glyph in palette index c + r (a colour ramp), else c */
+static int text_n(int x, int y, const char *s, int max_chars, uint8_t c, bool grad) {
     uint8_t *fb = fui_back();
     const int x0 = x;
     for (int n = 0; *s && n < max_chars; s++, n++, x += FUI_FONT_W) {
@@ -41,14 +42,23 @@ int fui_text_n(int x, int y, const char *s, int max_chars, uint8_t c) {
         for (int r = 0; r < FUI_FONT_H; r++) {
             const int yy = y + r;
             if ((unsigned)yy >= FUI_H || !g[r]) continue;
+            const uint8_t cr = grad ? (uint8_t)(c + r) : c;
             for (int k = 0; k < FUI_FONT_W; k++) {
                 const int xx = x + k;
-                if ((g[r] & (0x80 >> k)) && (unsigned)xx < FUI_W) fb[yy * FUI_W + xx] = c;
+                if ((g[r] & (0x80 >> k)) && (unsigned)xx < FUI_W) fb[yy * FUI_W + xx] = cr;
             }
         }
     }
     fui_dirty(x0, y, x - x0, FUI_FONT_H);
     return x;
+}
+
+int fui_text_n(int x, int y, const char *s, int max_chars, uint8_t c) {
+    return text_n(x, y, s, max_chars, c, false);
+}
+
+int fui_text_ramp(int x, int y, const char *s, int max_chars, uint8_t ramp) {
+    return text_n(x, y, s, max_chars, ramp, true);
 }
 
 int fui_text(int x, int y, const char *s, uint8_t c) {
@@ -65,30 +75,6 @@ void fui_text_center(int x0, int x1, int y, const char *s, uint8_t c) {
 
 void fui_text_right(int x1, int y, const char *s, uint8_t c) {
     fui_text(x1 - fui_text_w(s), y, s, c);
-}
-
-void fui_title(int x0, int y0, const char *s, int scale, int shadow, uint8_t row_base) {
-    uint8_t *fb = fui_back();
-    const int n = (int)strlen(s);
-    for (int pass = shadow >= 0 ? 0 : 1; pass < 2; pass++) {
-        const int off = pass ? 0 : 2;
-        for (int i = 0; i < n; i++) {
-            const uint8_t *g = glyph(s[i]);
-            for (int r = 0; r < FUI_FONT_H; r++)
-                for (int k = 0; k < FUI_FONT_W; k++) {
-                    if (!(g[r] & (0x80 >> k))) continue;
-                    const int x = x0 + (i * FUI_FONT_W + k) * scale + off;
-                    const int y = y0 + r * scale + off;
-                    for (int dy = 0; dy < scale; dy++) {
-                        if ((unsigned)(y + dy) >= FUI_H || x < 0 || x + scale > FUI_W) continue;
-                        memset(fb + (y + dy) * FUI_W + x,
-                               pass ? (uint8_t)(row_base + r * scale + dy) : (uint8_t)shadow,
-                               (size_t)scale);
-                    }
-                }
-        }
-    }
-    fui_dirty(x0, y0, n * FUI_FONT_W * scale + 2, FUI_FONT_H * scale + 2);
 }
 
 void fui_bevel(int x, int y, int w, int h, bool raised, uint8_t lt, uint8_t dk) {

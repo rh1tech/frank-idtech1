@@ -40,9 +40,8 @@ int fui_text_n(int x, int y, const char *s, int max_chars, uint8_t c);
 int fui_text_w(const char *s);
 void fui_text_center(int x0, int x1, int y, const char *s, uint8_t c);
 void fui_text_right(int x1, int y, const char *s, uint8_t c);
-// glyphs scaled by `scale`; with shadow >= 0 a +2,+2 shadow first; row_base:
-// each scaled pixel row gets its own palette index (row_base + row)
-void fui_title(int x0, int y0, const char *s, int scale, int shadow, uint8_t row_base);
+// a glyph row r in palette index ramp + r (an 8-step colour ramp)
+int fui_text_ramp(int x, int y, const char *s, int max_chars, uint8_t ramp);
 // 1 px bevel: raised = lit edge top/left
 void fui_bevel(int x, int y, int w, int h, bool raised, uint8_t lt, uint8_t dk);
 
@@ -84,8 +83,13 @@ typedef struct {
     int tv_pal;           // composite: PAL (1) or NTSC (0), from the next start
 } fui_cfg_t;
 
-// analog: the board's I2S DAC or PWM (frank-sdk finds which); HDMI: the TV
-enum { FUI_AUDIO_ANALOG = 0, FUI_AUDIO_HDMI = 1 };
+// the sound output (frank-sdk): auto (a HAT, the DAC or PWM, as it finds
+// them), HDMI (the TV), the board's codec to its speaker or its headphone
+// jack only (TLV320: FRANK Z0, Next), a PCM5122 DAC HAT. One the board lacks
+// falls back to auto.
+enum { FUI_AUDIO_ANALOG = 0, FUI_AUDIO_HDMI = 1, FUI_AUDIO_SPEAKER = 2, FUI_AUDIO_HEADPHONES = 3,
+       FUI_AUDIO_HAT = 4, FUI_AUDIO_COUNT };
+extern const char *const fui_audio_names[FUI_AUDIO_COUNT];  // as the ini spells them
 
 extern fui_cfg_t fui_cfg;
 extern bool fui_clocks_reverted;  // the last boot with custom clocks failed
