@@ -96,18 +96,16 @@ RELEASE_DIR="$SCRIPT_DIR/release"
 mkdir -p "$RELEASE_DIR"
 
 # Build configurations: "BOARD OUTPUT OVERCLOCK [BACKEND]". OVERCLOCK ON:
-# 504 MHz (FZ 378); OFF: 378 MHz (252 where PIO HDMI or FZ). Composite runs
+# 504 MHz (TW 378); OFF: 378 MHz (252 where PIO HDMI or TW). Composite runs
 # at 504 MHz only. VGA: hstx (DispHSTX, GPIO12-19) and pio (any pins). DVI
-# (frank-sdk's murm back-end) wants a multiple of 252 MHz: 504 and 252, FZ 252
-# only.
+# (frank-sdk's murm back-end): 504 or 252 MHz, TW 378 or 252.
 CONFIGS=()
 for oc in ON OFF; do
     for b in M1 M2 NA NB FZ FN Z0 PC TW AF OL; do CONFIGS+=("$b hdmi $oc"); done
-    for b in M1 M2 NA NB FZ FN Z0 PC TW AF OL; do
-        [[ $b == FZ && $oc == ON ]] || CONFIGS+=("$b dvi $oc")
-    done
+    for b in M1 M2 NA NB FZ FN Z0 PC TW AF OL; do CONFIGS+=("$b dvi $oc"); done
     CONFIGS+=("M2 vga $oc hstx" "M2 vga $oc pio" "PC vga $oc hstx" "PC vga $oc pio" "M1 vga $oc pio")
 done
+CONFIGS+=("Z0 dvi 378")   # Z0's DVI at 378 too (a number for OVERCLOCK: that clock)
 CONFIGS+=("M2 composite ON")
 
 BUILD_COUNT=0
@@ -132,8 +130,10 @@ for config in "${CONFIGS[@]}"; do
     echo ""
     echo -e "${CYAN}[$BUILD_COUNT/$TOTAL_BUILDS] $BOARD $OUT overclock=$OC $BACKEND${NC}"
 
+    CLK=(-DIDTECH_OVERCLOCK="$OC")
+    [[ "$OC" =~ ^[0-9]+$ ]] && CLK=(-DIDTECH_OVERCLOCK=OFF -DIDTECH_CPU_MHZ="$OC")
     rm -rf build
-    if cmake -S . -B build -DFRANK_BOARD="$BOARD" -DFRANK_VIDEO_OUT="$VIDEO_OUT" -DIDTECH_OVERCLOCK="$OC" \
+    if cmake -S . -B build -DFRANK_BOARD="$BOARD" -DFRANK_VIDEO_OUT="$VIDEO_OUT" "${CLK[@]}" \
             "${EXTRA[@]}" -DCMAKE_BUILD_TYPE=Release > /dev/null 2>&1 && cmake --build build -j8 > /dev/null 2>&1; then
         # build/<board>_idtech1_<output>_<MHz>.uf2 -> frank-idtech1_<board>_<output>_<MHz>_<version>.uf2
         UF2=$(ls build/*_idtech1_*.uf2 | head -1)

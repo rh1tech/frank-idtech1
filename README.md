@@ -98,8 +98,8 @@ Each release has one UF2 per board, video output and clock:
 
 | Clock | Meaning |
 |-------|---------|
-| `504` | Overclocked (FRANK Z0: `378`, its highest) |
-| `378` | Not overclocked; `252` on PIO HDMI (M1, Z0), on `dvi` and on the FRANK Z0 |
+| `504` | Overclocked (UKTailwind: `378`, its highest) |
+| `378` | Not overclocked; `252` on PIO HDMI (M1, Z0), on `dvi` and on the UKTailwind |
 
 Take the overclocked image first; the other one is for a board that is not stable at 504 MHz.
 
@@ -132,8 +132,8 @@ cmake --build build -j8
 | `-DFRANK_BOARD=M2` | The board: M1 M2 NA NB FZ FN Z0 PC TW AF OL |
 | `-DFRANK_VIDEO_OUT=hdmi` | `hdmi`, `vga` or `composite`, where the board has it |
 | `-DFRANK_VGA_BACKEND=hstx` | VGA through `hstx` (DispHSTX, GPIO12-19) or `pio` (any pins) |
-| `-DFRANK_HDMI_BACKEND=murm` | The `dvi` images: plain DVI over PIO (murm386's driver), for older DVI monitors; no HDMI audio, 504 or 252 MHz |
-| `-DIDTECH_OVERCLOCK=ON` | ON: 504 MHz (FZ 378); OFF: 378 MHz (252 on PIO HDMI, DVI and FZ) |
+| `-DFRANK_HDMI_BACKEND=murm` | The `dvi` images: plain DVI over PIO (murm386's driver), for older DVI monitors; no HDMI audio, 504 or 252 MHz (TW 378 or 252, Z0 378 as well) |
+| `-DIDTECH_OVERCLOCK=ON` | ON: 504 MHz (TW 378); OFF: 378 MHz (252 on PIO HDMI, DVI and TW) |
 | `-DFRANK_CONSOLE=usb` | Development: the native USB is a serial console (`~BOOT~` reboots into BOOTSEL) instead of the USB host |
 | `-DFRANK_SDK_PATH=...` | Another frank-sdk checkout instead of the submodule |
 

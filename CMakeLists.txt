@@ -61,10 +61,10 @@ if(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT FRANK_BOARD STREQUAL "M2")
     message(FATAL_ERROR "frank-idtech1: composite is on M2")
 endif()
 
-# Clocks. Overclocked: 504 MHz, or the board's highest (FZ: 378). Not
+# Clocks. Overclocked: 504 MHz, or the board's highest (TW: 378). Not
 # overclocked: one 126 MHz step down, 378 MHz, or 252 where that is all the
 # output takes: PIO HDMI divides clk_sys by a whole number of 252 MHz (M1, Z0,
-# FRANK_HDMI_BACKEND=pio), and FZ's 378 is already its top. Every 640x480
+# FRANK_HDMI_BACKEND=pio), and TW's 378 is already its top. Every 640x480
 # output needs clk_sys a multiple of 126 MHz. The PSRAM and flash maxima are
 # the board file's at its own tuned clock, 133 and 66 MHz at any other.
 option(IDTECH_OVERCLOCK "Overclocked (504 MHz) instead of 378 MHz" ON)
@@ -73,25 +73,21 @@ if(FRANK_VIDEO_OUT STREQUAL "hdmi" AND (FRANK_BOARD_VIDEO_BACKEND STREQUAL "pio"
     set(_pio_hdmi ON)
 endif()
 # murm (frank-sdk FRANK_HDMI_BACKEND=murm): plain DVI over PIO for the older
-# DVI monitors, no HDMI sound; its bit time is clk_sys / 252 MHz, so FZ's
-# 378 is out: 252 there
-if(FRANK_VIDEO_OUT STREQUAL "hdmi" AND FRANK_HDMI_BACKEND STREQUAL "murm" AND FRANK_BOARD STREQUAL "FZ" AND IDTECH_OVERCLOCK)
-    message(STATUS "frank-idtech1: FZ's DVI runs at 252 MHz (378 is no multiple of 252)")
-    set(IDTECH_OVERCLOCK OFF)
-endif()
+# DVI monitors, no HDMI sound; its bit time is clk_sys / 252 MHz: 504, 378
+# (TW's top, a divider of 1.5) and 252
 if(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT IDTECH_OVERCLOCK)
     # frank-sdk: composite runs at 504 MHz only (docs/gotchas/composite-504-only.md)
     message(STATUS "frank-idtech1: composite runs at 504 MHz only: overclocked")
     set(IDTECH_OVERCLOCK ON)
 endif()
 if(IDTECH_OVERCLOCK)
-    if(FRANK_BOARD STREQUAL "FZ")
+    if(FRANK_BOARD STREQUAL "TW")
         set(CPU_SPEED 378)
     else()
         set(CPU_SPEED 504)
     endif()
 else()
-    if(FRANK_BOARD STREQUAL "FZ" OR _pio_hdmi)
+    if(FRANK_BOARD STREQUAL "TW" OR _pio_hdmi)
         set(CPU_SPEED 252)
     else()
         set(CPU_SPEED 378)
