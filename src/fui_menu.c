@@ -194,8 +194,8 @@ static void set_shift_x(int v) { fui_cfg.shift_x = v; fui_cfg_apply_shift(); }
 static int get_shift_y(void) { return fui_cfg.shift_y; }
 static void set_shift_y(int v) { fui_cfg.shift_y = v; fui_cfg_apply_shift(); }
 
-// 640x480 wants a multiple of 126 MHz; PIO HDMI a multiple of 252 (fui_cfg.c
-// moves a 378 there up to 504)
+// 640x480 wants a multiple of 126 MHz; PIO HDMI and DVI a multiple of 252
+// (fui_cfg.c moves a 378 there to 504, or 252 on FZ)
 static const int cpu_mhz[] = {0, 252, 378, 504};
 static const int psram_mhz[] = {0, 84, 100, 133, 166};
 static int index_of(const int *a, int n, int v) {

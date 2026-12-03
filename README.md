@@ -51,7 +51,7 @@ The Core 2 (C2) is an experimental board and is not supported.
 
 - Single firmware binary with all four id Tech 1 engines
 - WAD selector start screen with automatic WAD detection; a WAD can be set to start at boot
-- 640x480 HDMI (with **HDMI audio**), VGA or PAL/NTSC composite output (320x240 picture, line-doubled)
+- 640x480 HDMI (with **HDMI audio**), plain DVI for older monitors, VGA or PAL/NTSC composite output (320x240 picture, line-doubled)
 - Sound through HDMI, an I2S DAC, PWM, the board's codec (speaker or headphone jack) or a PCM5122 DAC HAT, switchable in the settings while a game runs
 - Full OPL2 music emulation (EMU8950 with ARM assembly optimizations)
 - 8MB QSPI PSRAM support for game data
@@ -91,6 +91,7 @@ Each release has one UF2 per board, video output and clock:
 | Output | Meaning |
 |--------|---------|
 | `hdmi` | HDMI, with HDMI audio |
+| `dvi` | The same HDMI port as plain DVI, for older DVI monitors that show no picture (or lose it) with `hdmi`. No HDMI audio: sound goes to the board's DAC, PWM or codec |
 | `vga` | VGA through the HSTX block (M2, PC): the sharper picture |
 | `vgapio` | VGA through PIO (M1, M2, PC) |
 | `composite` | PAL/NTSC composite (M2), 504 MHz only |
@@ -98,7 +99,7 @@ Each release has one UF2 per board, video output and clock:
 | Clock | Meaning |
 |-------|---------|
 | `504` | Overclocked (FRANK Z0: `378`, its highest) |
-| `378` | Not overclocked; `252` on PIO HDMI (M1, Z0) and on the FRANK Z0 |
+| `378` | Not overclocked; `252` on PIO HDMI (M1, Z0), on `dvi` and on the FRANK Z0 |
 
 Take the overclocked image first; the other one is for a board that is not stable at 504 MHz.
 
@@ -131,7 +132,8 @@ cmake --build build -j8
 | `-DFRANK_BOARD=M2` | The board: M1 M2 NA NB FZ FN Z0 PC TW AF OL |
 | `-DFRANK_VIDEO_OUT=hdmi` | `hdmi`, `vga` or `composite`, where the board has it |
 | `-DFRANK_VGA_BACKEND=hstx` | VGA through `hstx` (DispHSTX, GPIO12-19) or `pio` (any pins) |
-| `-DIDTECH_OVERCLOCK=ON` | ON: 504 MHz (FZ 378); OFF: 378 MHz (252 on PIO HDMI and FZ) |
+| `-DFRANK_HDMI_BACKEND=murm` | The `dvi` images: plain DVI over PIO (murm386's driver), for older DVI monitors; no HDMI audio, 504 or 252 MHz |
+| `-DIDTECH_OVERCLOCK=ON` | ON: 504 MHz (FZ 378); OFF: 378 MHz (252 on PIO HDMI, DVI and FZ) |
 | `-DFRANK_CONSOLE=usb` | Development: the native USB is a serial console (`~BOOT~` reboots into BOOTSEL) instead of the USB host |
 | `-DFRANK_SDK_PATH=...` | Another frank-sdk checkout instead of the submodule |
 

@@ -325,6 +325,8 @@ static void footer(void) {
         const char *vid = "VGA";
 #elif FRANK_VIDEO_OUT_COMPOSITE
         const char *vid = "TV";
+#elif FRANK_VIDEO_HDMI_MURM
+        const char *vid = "DVI";
 #else
         const char *vid = "HDMI";
 #endif

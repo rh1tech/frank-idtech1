@@ -93,11 +93,12 @@ static void set_cpu(int mhz) {
 }
 
 // The clocks this build's picture can take: 640x480 needs a multiple of 126
-// MHz, PIO HDMI a multiple of 252
+// MHz, PIO HDMI and DVI (murm) a multiple of 252
 static int fit_cpu(int mhz) {
     if (mhz != 252 && mhz != 378 && mhz != 504) return 0;
-#if (FRANK_VIDEO_HDMI_BACKEND_PIO || FRANK_VIDEO_USE_PIO) && !FRANK_VIDEO_OUT_VGA && !FRANK_VIDEO_OUT_COMPOSITE
-    if (mhz == 378) return 504;
+#if (FRANK_VIDEO_HDMI_BACKEND_PIO || FRANK_VIDEO_USE_PIO || FRANK_VIDEO_HDMI_MURM) && !FRANK_VIDEO_OUT_VGA && \
+    !FRANK_VIDEO_OUT_COMPOSITE
+    if (mhz == 378) return FRANK_BOARD_CPU_MHZ >= 504 ? 504 : 252;  // FZ: 378 is its top
 #endif
     return mhz;
 }

@@ -69,8 +69,15 @@ endif()
 # the board file's at its own tuned clock, 133 and 66 MHz at any other.
 option(IDTECH_OVERCLOCK "Overclocked (504 MHz) instead of 378 MHz" ON)
 set(_pio_hdmi OFF)
-if(FRANK_VIDEO_OUT STREQUAL "hdmi" AND (FRANK_BOARD_VIDEO_BACKEND STREQUAL "pio" OR FRANK_HDMI_BACKEND STREQUAL "pio"))
+if(FRANK_VIDEO_OUT STREQUAL "hdmi" AND (FRANK_BOARD_VIDEO_BACKEND STREQUAL "pio" OR FRANK_HDMI_BACKEND MATCHES "^(pio|murm)$"))
     set(_pio_hdmi ON)
+endif()
+# murm (frank-sdk FRANK_HDMI_BACKEND=murm): plain DVI over PIO for the older
+# DVI monitors, no HDMI sound; its bit time is clk_sys / 252 MHz, so FZ's
+# 378 is out: 252 there
+if(FRANK_VIDEO_OUT STREQUAL "hdmi" AND FRANK_HDMI_BACKEND STREQUAL "murm" AND FRANK_BOARD STREQUAL "FZ" AND IDTECH_OVERCLOCK)
+    message(STATUS "frank-idtech1: FZ's DVI runs at 252 MHz (378 is no multiple of 252)")
+    set(IDTECH_OVERCLOCK OFF)
 endif()
 if(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT IDTECH_OVERCLOCK)
     # frank-sdk: composite runs at 504 MHz only (docs/gotchas/composite-504-only.md)
@@ -306,6 +313,10 @@ target_compile_definitions(frank-idtech1 PRIVATE
     # core 1 runs the video interrupt and the row prefetcher only (4 KB before
     # the SDK); frank_core1_stack_used() ("~C core1~") shows what it takes
     FRANK_CORE1_STACK=6144
+    # the SRAM v2.00 had (FZ and AF overflowed by 3.8 KB on newer frank-sdk):
+    # no 640x480 line buffers (never asked for), the console's lines at 128
+    FRANK_VIDEO_NO_HIRES=1
+    FRANK_CONSOLE_LINE=128
 )
 
 target_link_options(frank-idtech1 PRIVATE -Wl,-Map=frank-idtech1.map -Wl,--gc-sections)
@@ -342,10 +353,12 @@ target_link_options(frank-idtech1 PRIVATE
 )
 
 # frank-sdk: the platform, the console, <board>_idtech1_<output>_<MHz>.uf2
-# (vga: DispHSTX over HSTX; vgapio: the PIO back-end)
+# (vga: DispHSTX over HSTX; vgapio: the PIO back-end; dvi: HDMI through murm)
 set(IDTECH_OUT_NAME ${FRANK_VIDEO_OUT})
 if(FRANK_VIDEO_OUT STREQUAL "vga" AND FRANK_VGA_BACKEND STREQUAL "pio")
     set(IDTECH_OUT_NAME vgapio)
+elseif(FRANK_VIDEO_OUT STREQUAL "hdmi" AND FRANK_HDMI_BACKEND STREQUAL "murm")
+    set(IDTECH_OUT_NAME dvi)
 endif()
 frank_firmware(frank-idtech1 NAME idtech1_${IDTECH_OUT_NAME}_${CPU_SPEED})
 # an 8 KB main stack (as before the SDK: the SRAM is the games'), and the four
