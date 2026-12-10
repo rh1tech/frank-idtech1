@@ -96,16 +96,16 @@ RELEASE_DIR="$SCRIPT_DIR/release"
 mkdir -p "$RELEASE_DIR"
 
 # Build configurations: "BOARD OUTPUT OVERCLOCK [BACKEND]". OVERCLOCK ON:
-# 504 MHz (TW 378); OFF: 378 MHz (252 where PIO HDMI or TW). Composite runs
-# at 504 MHz only. VGA: hstx (DispHSTX, GPIO12-19) and pio (any pins). DVI
-# (frank-sdk's murm back-end): 504 or 252 MHz, TW 378 or 252.
+# 504 MHz; a number: that clock. Every image at 504 and 252 MHz, composite
+# at 504 only; no 378 MHz images. VGA: hstx (DispHSTX, GPIO12-19) and pio
+# (any pins). DVI: frank-sdk's murm back-end. The UKTailwind (TW) is left
+# out: frank-sdk marks it unstable, it runs neither clock (378 is its top).
 CONFIGS=()
-for oc in ON OFF; do
-    for b in M1 M2 NA NB FZ FN Z0 PC TW AF OL; do CONFIGS+=("$b hdmi $oc"); done
-    for b in M1 M2 NA NB FZ FN Z0 PC TW AF OL; do CONFIGS+=("$b dvi $oc"); done
+for oc in ON 252; do
+    for b in M1 M2 NA NB FZ FN Z0 PC AF OL; do CONFIGS+=("$b hdmi $oc"); done
+    for b in M1 M2 NA NB FZ FN Z0 PC AF OL; do CONFIGS+=("$b dvi $oc"); done
     CONFIGS+=("M2 vga $oc hstx" "M2 vga $oc pio" "PC vga $oc hstx" "PC vga $oc pio" "M1 vga $oc pio")
 done
-CONFIGS+=("Z0 dvi 378")   # Z0's DVI at 378 too (a number for OVERCLOCK: that clock)
 CONFIGS+=("M2 composite ON")
 
 BUILD_COUNT=0
