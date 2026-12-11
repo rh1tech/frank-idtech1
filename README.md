@@ -90,7 +90,7 @@ Each release has one UF2 per board, video output and clock:
 
 | Output | Meaning |
 |--------|---------|
-| `hdmi` | HDMI, with HDMI audio; plain DVI, for older DVI monitors, while the sound is on the board's DAC, PWM or codec |
+| `hdmi` | Plain DVI, for every monitor, while the sound is on the board's DAC, PWM or codec (the default, the launcher included); HDMI with HDMI audio once F12 > Audio > Device is HDMI. Del at power-on goes back to DVI |
 | `vga` | VGA through the HSTX block (M2, PC): the sharper picture |
 | `vgapio` | VGA through PIO (M1, M2, PC) |
 | `composite` | PAL/NTSC composite (M2), 504 MHz only |
@@ -204,6 +204,7 @@ the board's settings to `frank-idtech1.ini` at the root of the card:
 | PgUp / Home, PgDn / End | First / last WAD |
 | Enter, Space | Start |
 | Any key during the countdown | Stay in the list instead of starting the "start at boot" WAD |
+| Del (held at power-on, or pressed here) | Back to plain DVI: the sound goes back from HDMI to Auto (saved), for a monitor that shows nothing |
 
 ### Keyboard (defaults; every key can be changed in F12 > Keys)
 

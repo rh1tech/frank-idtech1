@@ -23,6 +23,7 @@
 #include "hardware/structs/qmi.h"
 #include "frank/audio.h"
 #include "frank/video.h"
+#include "frank/input.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -328,7 +329,10 @@ static void footer(void) {
 #elif FRANK_VIDEO_HDMI_MURM
         const char *vid = "DVI";
 #else
-        const char *vid = "HDMI";
+        // HDMI only while the sound goes to it (or will, before a game opened it)
+        const bool hdmi = !frank_video_dvi_forced() &&
+                          (strcmp(a, "none") ? !strcmp(a, "hdmi") : fui_cfg.audio == FUI_AUDIO_HDMI);
+        const char *vid = hdmi ? "HDMI" : "DVI";
 #endif
         snprintf(line, sizeof(line), "%s %s CPU %u PSRAM %u FLASH %u%s%s", BOARD_NAME, vid, sys,
                  m1 ? sys / m1 : 0, m0 ? sys / m0 : 0, strcmp(snd, "NONE") ? " " : "",
@@ -490,6 +494,24 @@ static void hint(const char *s, uint8_t c) {
     fui_text_center(TX0, TX1, HINT_Y, s, c);
 }
 
+/* DEL held at power-on, or pressed on the launcher or an error screen: back
+ * to plain DVI, the start-up default, for a monitor that shows nothing since
+ * the sound was set to HDMI. DVI and no HDMI sound for this boot, and the
+ * sound back to Auto (the board's DAC) in frank-idtech1.ini, so the next
+ * boots start in DVI too. HID usages: Delete and keypad Delete. k: a key
+ * from fui_key, or -1. True when it switched now. */
+static bool del_dvi(int k) {
+    if (frank_video_dvi_forced()) return false;
+    if (k != KEY_DEL && !frank_input_key_held(0x4C) && !frank_input_key_held(0x63)) return false;
+    frank_video_force_dvi();
+    if (fui_cfg.audio == FUI_AUDIO_HDMI) {
+        fui_cfg.audio = FUI_AUDIO_ANALOG;
+        fui_cfg_save();
+    }
+    printf("frank-idtech1: DEL: DVI, sound to Auto\n");
+    return true;
+}
+
 int fui_shell_select(const fui_wad_t *list, int n, int autostart, const char *notice) {
     screen(NULL);
     int sel = autostart >= 0 ? autostart : 0, top = 0;
@@ -515,6 +537,7 @@ int fui_shell_select(const fui_wad_t *list, int n, int autostart, const char *no
         }
         fui_present(); /* one frame per vblank */
         if (++frames == 90) fui_cfg_boot_ok(); /* 1.5 s up: the clocks work */
+        if (del_dvi(-1)) hint("DEL: DVI, sound back to Auto", C_HI);
 
         bool go = false;
         if (countdown > 0) {
@@ -530,6 +553,10 @@ int fui_shell_select(const fui_wad_t *list, int n, int autostart, const char *no
         int k;
         while (!go && (k = fui_key(0)) >= 0) {
             const int old_sel = sel, old_top = top;
+            if (k == KEY_DEL) {   /* not a key that stops the countdown */
+                if (del_dvi(k)) hint("DEL: DVI, sound back to Auto", C_HI);
+                continue;
+            }
             if (countdown > 0) {  /* any key stops the countdown */
                 countdown = 0;
                 hint("Up/Down: select    Enter: start", C_DIM);
@@ -574,7 +601,9 @@ void fui_shell_error(const char *title, const char *line1, const char *line2, co
         if (frames == 90) fui_cfg_boot_ok();
         /* keys dropped, the console served (~BOOT~, ~RST~), the watchdog fed:
          * waiting here for a restart is not a hang */
-        while (fui_key(0) >= 0) {}
+        int k;
+        while ((k = fui_key(0)) >= 0) del_dvi(k);
+        del_dvi(-1);
         fui_cfg_feed();
     }
 }

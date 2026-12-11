@@ -76,7 +76,7 @@ static bool write(bool try_mark) {
 }
 
 bool fui_cfg_save(void) {
-    return write(false);
+    return write(guard_armed);  // a boot on trial keeps its mark (DEL on the launcher)
 }
 
 // frank-sdk sets voltage, flash timing and the clock in a safe order; the

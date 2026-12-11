@@ -9,6 +9,7 @@
 #include "frank/platform.h"
 #include "frank/input.h"
 #include "frank/storage.h"
+#include "frank/video.h"
 #include "doomkeys.h"
 #include "d_event.h"
 #include "m_argv.h"
@@ -87,6 +88,10 @@ void DG_Init() {
     // The picture: HDMI, VGA or composite, as built (FRANK_VIDEO_OUT)
     graphics_set_tv_pal(fui_cfg.tv_pal);
     graphics_init(g_out_HDMI);
+    // HDMI only when the sound will go to it, as frank_audio sets it once a
+    // game opens the sound: the launcher is plain DVI too, or a DVI monitor
+    // that refuses the data islands shows nothing before the game
+    frank_video_set_dvi(fui_cfg.audio != FUI_AUDIO_HDMI);
     graphics_set_res(320, 240);
     graphics_set_buffer(fui_front());
     fui_cfg_apply_shift();
