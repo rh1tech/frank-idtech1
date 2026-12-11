@@ -90,8 +90,7 @@ Each release has one UF2 per board, video output and clock:
 
 | Output | Meaning |
 |--------|---------|
-| `hdmi` | HDMI, with HDMI audio |
-| `dvi` | The same HDMI port as plain DVI, for older DVI monitors that show no picture (or lose it) with `hdmi`. No HDMI audio: sound goes to the board's DAC, PWM or codec |
+| `hdmi` | HDMI, with HDMI audio; plain DVI, for older DVI monitors, while the sound is on the board's DAC, PWM or codec |
 | `vga` | VGA through the HSTX block (M2, PC): the sharper picture |
 | `vgapio` | VGA through PIO (M1, M2, PC) |
 | `composite` | PAL/NTSC composite (M2), 504 MHz only |

@@ -3,9 +3,9 @@
 # release.sh - Build release variants of frank-idtech1
 #
 # Creates UF2 files for every frank-sdk board with a picture (M1 M2 NA NB FZ FN
-# Z0 PC TW AF OL), each output it has (HDMI; DVI, the same port for older DVI
-# monitors, no HDMI sound; VGA on M1/M2/PC, both back-ends on M2/PC; composite
-# on M2), overclocked and not.
+# Z0 PC TW AF OL), each output it has (HDMI, plain DVI on the same image while
+# the sound is not on HDMI; VGA on M1/M2/PC, both back-ends on M2/PC;
+# composite on M2), overclocked and not.
 #
 # Output format: frank-idtech1_<board>_<output>_<MHz>_A_BB.uf2
 #   A  = Major version
@@ -98,12 +98,12 @@ mkdir -p "$RELEASE_DIR"
 # Build configurations: "BOARD OUTPUT OVERCLOCK [BACKEND]". OVERCLOCK ON:
 # 504 MHz; a number: that clock. Every image at 504 and 252 MHz, composite
 # at 504 only; no 378 MHz images. VGA: hstx (DispHSTX, GPIO12-19) and pio
-# (any pins). DVI: frank-sdk's murm back-end. The UKTailwind (TW) is left
+# (any pins). No DVI images (the HDMI image is DVI while the sound is not on
+# HDMI). The UKTailwind (TW) is left
 # out: frank-sdk marks it unstable, it runs neither clock (378 is its top).
 CONFIGS=()
 for oc in ON 252; do
     for b in M1 M2 NA NB FZ FN Z0 PC AF OL; do CONFIGS+=("$b hdmi $oc"); done
-    for b in M1 M2 NA NB FZ FN Z0 PC AF OL; do CONFIGS+=("$b dvi $oc"); done
     CONFIGS+=("M2 vga $oc hstx" "M2 vga $oc pio" "PC vga $oc hstx" "PC vga $oc pio" "M1 vga $oc pio")
 done
 CONFIGS+=("M2 composite ON")
