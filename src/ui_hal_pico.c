@@ -15,6 +15,7 @@
 #include "frank/video.h"
 #include "idt_mem.h"
 #include "psram_allocator.h"
+#include "fui.h"
 #include "idt_ui.h"
 #include "pico/stdlib.h"
 #include "ui/ui_core.h"
@@ -167,6 +168,7 @@ uint32_t idt_pads(void) {
 
 uint32_t ui_hal_buttons(void) {
     frank_input_poll();
+    fui_cfg_dvi_check();   /* DEL at power-on: the defaults back, saved */
     const uint32_t p = idt_pads();
     uint32_t b = 0, k = 0;   /* k: what the keyboard gives */
     if (frank_input_key_held(KEY_UP)) k |= UI_BTN_UP;

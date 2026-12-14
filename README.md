@@ -85,9 +85,9 @@ On M1 and M2 the PSRAM chip-select pin is found from the chip package: GPIO47 on
 
 ## Firmware Files
 
-Each release has one UF2 per board, video output and clock:
+Each release has one UF2 per board and video output:
 
-`frank-idtech1_<board>_<output>_<MHz>_<version>.uf2`, for example `frank-idtech1_m2_hdmi_504_2_00.uf2`.
+`frank-idtech1_<board>_<output>_<version>.uf2`, for example `frank-idtech1_m2_hdmi_3_00.uf2`.
 
 | Output | Meaning |
 |--------|---------|
@@ -96,12 +96,7 @@ Each release has one UF2 per board, video output and clock:
 | `vgapio` | VGA through PIO (M1, M2, PC) |
 | `composite` | PAL/NTSC composite (M2), 504 MHz only |
 
-| Clock | Meaning |
-|-------|---------|
-| `504` | Overclocked (UKTailwind: `378`, its highest) |
-| `378` | Not overclocked; `252` on PIO HDMI (M1, Z0), on `dvi` and on the UKTailwind |
-
-Take the overclocked image first; the other one is for a board that is not stable at 504 MHz.
+Every image runs at 504 / 126 / 126 MHz (CPU / PSRAM / flash) by default, set in Settings > System; a board that cannot start at them comes back at 252 / 66 / 66 by itself.
 
 ## Building
 
@@ -117,7 +112,7 @@ Take the overclocked image first; the other one is for a board that is not stabl
 git clone --recursive https://github.com/rh1tech/frank-idtech1.git
 cd frank-idtech1
 
-# one image into ./build (M2 HDMI, overclocked)
+# one image into ./build (M2 HDMI)
 ./build.sh M2
 
 # or by hand
@@ -129,11 +124,11 @@ cmake --build build -j8
 
 | Option | Description |
 |--------|-------------|
-| `-DFRANK_BOARD=M2` | The board: M1 M2 NA NB FZ FN Z0 PC TW AF OL |
+| `-DFRANK_BOARD=M2` | The board: M1 M2 NA NB FZ FN Z0 PC AF OL |
 | `-DFRANK_VIDEO_OUT=hdmi` | `hdmi`, `vga` or `composite`, where the board has it |
 | `-DFRANK_VGA_BACKEND=hstx` | VGA through `hstx` (DispHSTX, GPIO12-19) or `pio` (any pins) |
-| `-DFRANK_HDMI_BACKEND=murm` | The `dvi` images: plain DVI over PIO (murm386's driver), for older DVI monitors; no HDMI audio, 504 or 252 MHz (TW 378 or 252, Z0 378 as well) |
-| `-DIDTECH_OVERCLOCK=ON` | ON: 504 MHz (TW 378); OFF: 378 MHz (252 on PIO HDMI, DVI and TW) |
+| `-DFRANK_HDMI_BACKEND=pio` | HDMI through PIO on an HSTX board (as M1 and Z0 have it) |
+| `-DIDTECH_CPU_MHZ=504` | Development: the image's starting clock instead of the safe 252 MHz |
 | `-DFRANK_CONSOLE=usb` | Development: the native USB is a serial console (`~BOOT~` reboots into BOOTSEL) instead of the USB host |
 | `-DFRANK_SDK_PATH=...` | Another frank-sdk checkout instead of the submodule |
 
@@ -149,7 +144,7 @@ builds every board, output and clock into `release/`.
 
 ```bash
 # With device in BOOTSEL mode:
-picotool load -v -x frank-idtech1_m2_hdmi_504_2_00.uf2
+picotool load -v -x frank-idtech1_m2_hdmi_3_00.uf2
 ```
 
 Or copy the UF2 file to the `RP2350` drive that appears in BOOTSEL mode.
@@ -170,8 +165,9 @@ the board's settings to `frank-idtech1.ini` at the root of the card:
 
 | Key | Values | Meaning |
 |-----|--------|---------|
-| `cpu_mhz` | 0 (build), 252, 378, 504 | CPU clock |
-| `psram_mhz` | 0 (build), 84, 100, 133, 166 | PSRAM clock |
+| `cpu_mhz` | 252, 378, 504 (default) | CPU clock |
+| `psram_mhz` | 66, 84, 100, 126 (default), 168 | PSRAM clock at most (the board's top) |
+| `flash_mhz` | 66, 84, 100, 126 (default) | Flash clock at most (the board's top) |
 | `shift_x`, `shift_y` | -32..32 | Picture shift |
 | `keyboard` | 0 US, 1 UK, 2 German, 3 French | Keyboard layout |
 | `autostart` | a WAD file name, or empty | WAD to start at boot |
@@ -180,7 +176,8 @@ the board's settings to `frank-idtech1.ini` at the root of the card:
 | `crt` | `off`, `scanlines`, `grille` | The CRT effect (HSTX HDMI boards) |
 | `crt_strength` | 0..10 | How dark its scanlines are |
 | `welcome` | 0, 1 | The welcome screen at boot |
-| `clock_try` | 0, 1 | Set while trying new clocks; a boot that doesn't reach the menus goes back to the build's clocks |
+
+The image starts at 252 / 66 / 66 MHz and moves to the clocks above (Settings > System). A start that hangs at them comes back at 252 / 66 / 66; Del held at power-on gives plain DVI, the sound on the board's output and 504 / 126 / 126 again.
 
 ### Where to Get WAD Files
 

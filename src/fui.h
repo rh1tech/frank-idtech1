@@ -48,8 +48,9 @@ void fui_bevel(int x, int y, int w, int h, bool raised, uint8_t lt, uint8_t dk);
 /* ---- fui_cfg.c: frank-idtech1.ini, the board's own settings ---- */
 
 typedef struct {
-    int cpu_mhz;          // 0: the build's
-    int psram_mhz;        // 0: the build's
+    int cpu_mhz;          // 252, 378, 504 (the safe one: the image's, FRANK_CPU_MHZ)
+    int psram_mhz;        // the PSRAM's top speed: 66 (safe) .. the board's
+    int flash_mhz;        // the flash's top speed: 66 (safe) .. the board's
     int shift_x, shift_y; // picture shift, pixels
     int keyboard;         // layout: 0 US, 1 UK, 2 DE, 3 FR
     char autostart[16];   // a WAD to start at boot, "" for the selector
@@ -74,7 +75,14 @@ extern const char *const fui_audio_names[FUI_AUDIO_COUNT];  // as the ini spells
 extern fui_cfg_t fui_cfg;
 extern bool fui_clocks_reverted;  // the last boot with custom clocks failed
 
-bool fui_cfg_boot(void);       // read; apply the clocks (true: remount the SD card)
+#define FUI_CPU_DEFAULT 504
+#define FUI_MEM_DEFAULT 126
+#define FUI_MEM_SAFE 66
+bool fui_cfg_boot(void);
+void fui_cfg_default_clocks(void);   // 504 / 126 / 126
+int fui_cfg_fit_cpu(int mhz);         // a clock this picture takes
+int fui_cfg_psram_top(void), fui_cfg_flash_top(void);
+void fui_cfg_dvi_check(void);         // DEL at power-on: the defaults back, saved       // read; apply the clocks (true: remount the SD card)
 void fui_cfg_boot_ok(void);    // the welcome screen is up: clocks proven
 void fui_cfg_feed(void);       // keep the boot watchdog quiet meanwhile
 bool fui_cfg_save(void);

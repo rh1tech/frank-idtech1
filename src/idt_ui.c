@@ -205,19 +205,27 @@ static bool crt_on(void) { return crt_offered() && fui_cfg.crt != FUI_CRT_OFF; }
 static int get_crt_strength(void) { return fui_cfg.crt_strength; }
 static void set_crt_strength(int v) { fui_cfg.crt_strength = v; crt_apply(); }
 
-/* 640x480 wants a multiple of 126 MHz; PIO HDMI and DVI a multiple of 252
- * (fui_cfg.c moves a 378 there to 504, or 252 on FZ) */
-static const int cpu_mhz[] = {0, 252, 378, 504};
-static const int psram_mhz[] = {0, 84, 100, 133, 166};
+/* the clocks: the safe ones first (the image's, 66, 66); the PSRAM's and
+ * flash's tops the board's; a CPU clock its picture cannot take is not
+ * offered (PIO HDMI: 252 and 504) */
+static const int cpu_mhz[] = {252, 378, 504};
+static const int mem_mhz[] = {66, 84, 100, 126, 168};
 static int index_of(const int *a, int n, int v) {
     for (int i = 0; i < n; i++)
         if (a[i] == v) return i;
-    return 0;
+    return n - 1;
 }
-static int get_cpu(void) { return index_of(cpu_mhz, 4, fui_cfg.cpu_mhz); }
+static int get_cpu(void) { return index_of(cpu_mhz, 3, fui_cfg.cpu_mhz); }
 static void set_cpu(int v) { fui_cfg.cpu_mhz = cpu_mhz[v]; }
-static int get_psram(void) { return index_of(psram_mhz, 5, fui_cfg.psram_mhz); }
-static void set_psram(int v) { fui_cfg.psram_mhz = psram_mhz[v]; }
+static bool cpu_ok(int v) { return fui_cfg_fit_cpu(cpu_mhz[v]) == cpu_mhz[v]; }
+static int get_psram(void) { return index_of(mem_mhz, 5, fui_cfg.psram_mhz); }
+static void set_psram(int v) { fui_cfg.psram_mhz = mem_mhz[v]; }
+static bool psram_ok(int v) { return mem_mhz[v] <= fui_cfg_psram_top(); }
+static int get_flash(void) { return index_of(mem_mhz, 5, fui_cfg.flash_mhz); }
+static void set_flash(int v) { fui_cfg.flash_mhz = mem_mhz[v]; }
+static bool flash_ok(int v) { return mem_mhz[v] <= fui_cfg_flash_top(); }
+static bool cpu_changeable(void) { return !IDTECH_CPU_FIXED; }
+static void reset_clocks(void) { fui_cfg_default_clocks(); }
 static int get_audio(void) { return fui_cfg.audio; }
 static void set_audio(int v) { fui_cfg.audio = v; }
 /* the outputs this board has. The HAT by its board file, not by asking the
@@ -276,17 +284,17 @@ static const char *const mouseb_opts[] = {"None", "Left", "Right", "Middle"};
 static const char *const joyb_opts[] = {"None", "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "L3", "R3"};
 static const char *const stereo_opts[] = {"Stereo", "Swapped", "Mono"};
 static const char *const layout_opts[] = {"US", "UK", "German", "French"};
-static const char *const cpu_opts[] = {"The image's", "252 MHz", "378 MHz", "504 MHz"};
+static const char *const cpu_opts[] = {"252 MHz", "378 MHz", "504 MHz"};
 static const char *const audio_opts[] = {"Board", "HDMI", "Speaker", "Headphones", "HAT"};
 static const char *const tv_opts[] = {"NTSC", "PAL"};
-static const char *const psram_opts[] = {"The image's", "84 MHz", "100 MHz", "133 MHz", "166 MHz"};
+static const char *const mem_opts[] = {"66 MHz", "84 MHz", "100 MHz", "126 MHz", "168 MHz"};
 static const char *const crt_opts[] = {"Off", "Scanlines", "Aperture grille"};
 
 #define KEY(l, v, vis) {l, SI_KEY, .var = &v, .visible = vis, .help = "Enter or A, then the new key. Esc cancels."}
 #define MOUSEB(l, v, vis) {l, SI_RADIO, -1, 2, mouseb_opts, vis, .var = &v, .help = "The mouse button for this."}
 #define JOYB(l, v, vis) {l, SI_RADIO, -1, 9, joyb_opts, vis, .var = &v, \
                          .help = "The pad's button for this (an Xbox pad's names)."}
-#define CLOCK_HELP " From the next start (the board restarts on leaving Settings). A start that fails comes back at the image's clocks."
+#define CLOCK_HELP " From the next start (the board restarts on leaving Settings). A start that hangs comes back at 252 / 66 / 66."
 
 static const si_item_t picture[] = {
     {"CRT effect", SI_RADIO, 0, 2, crt_opts, crt_offered, .get = get_crt, .set = set_crt,
@@ -480,9 +488,13 @@ static const si_item_t mouseb[] = {
 };
 
 static si_item_t system_items[] = {
-    {"CPU clock", SI_RADIO, 0, 3, cpu_opts, .get = get_cpu, .set = set_cpu, .help = "The processor's speed." CLOCK_HELP},
-    {"PSRAM clock", SI_RADIO, 0, 4, psram_opts, .get = get_psram, .set = set_psram,
-     .help = "At most: the games' memory." CLOCK_HELP},
+    {"CPU clock", SI_RADIO, 0, 2, cpu_opts, cpu_changeable, cpu_ok, .get = get_cpu, .set = set_cpu,
+     .help = "The processor's speed (504 by default)." CLOCK_HELP},
+    {"PSRAM clock", SI_RADIO, 0, 4, mem_opts, NULL, psram_ok, .get = get_psram, .set = set_psram,
+     .help = "At most: the games' memory (126 by default)." CLOCK_HELP},
+    {"Flash clock", SI_RADIO, 0, 4, mem_opts, NULL, flash_ok, .get = get_flash, .set = set_flash,
+     .help = "At most: the firmware's memory (126 by default)." CLOCK_HELP},
+    {"Default clocks", SI_ACTION, .run = reset_clocks, .help = "504 / 126 / 126 MHz from the next start."},
     {"Welcome screen", SI_BOOL, .var = &fui_cfg.welcome, .help = "The title with the fire when the board starts."},
     {"Start at boot", SI_BOOL, .visible = g_game, .get = get_autostart, .set = set_autostart,
      .help = "This WAD starts by itself at boot; a button in its first 3 seconds shows the list."},
@@ -539,7 +551,7 @@ static void bind(const si_item_t *it, int key) {
 /* ---- the settings screen ---- */
 
 static void run_settings(void) {
-    const int cpu = fui_cfg.cpu_mhz, psram = fui_cfg.psram_mhz, tv = fui_cfg.tv_pal;
+    const int cpu = fui_cfg.cpu_mhz, psram = fui_cfg.psram_mhz, flash = fui_cfg.flash_mhz, tv = fui_cfg.tv_pal;
     for (int i = 0; i < COUNT(system_items); i++)   /* the launcher's choice of WADs */
         if (system_items[i].opts == boot_names) system_items[i].hi = nfound;
     boot_names[0] = "Off";
@@ -550,7 +562,8 @@ static void run_settings(void) {
     };
     changed = true;   /* the firmware's own items change in place: saved either way */
     settings_ui_run(&ctx);
-    if (fui_cfg.cpu_mhz != cpu || fui_cfg.psram_mhz != psram || fui_cfg.tv_pal != tv) restart_asked = true;
+    if (fui_cfg.cpu_mhz != cpu || fui_cfg.psram_mhz != psram || fui_cfg.flash_mhz != flash || fui_cfg.tv_pal != tv)
+        restart_asked = true;
     if (!in_game) {
         fui_cfg_save();
         if (restart_asked) {

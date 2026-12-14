@@ -81,6 +81,8 @@ void DG_Init() {
     // game opens the sound: the launcher is plain DVI too, or a DVI monitor
     // that refuses the data islands shows nothing before the game
     frank_video_set_dvi(fui_cfg.audio != FUI_AUDIO_HDMI);
+    printf("video: %s (sound setting: %s)\n", fui_cfg.audio != FUI_AUDIO_HDMI || frank_video_dvi_forced() ? "DVI" : "HDMI",
+           fui_audio_names[fui_cfg.audio]);
     graphics_set_res(320, 240);
     graphics_set_buffer(fui_front());
     fui_cfg_apply_shift();
@@ -238,6 +240,7 @@ static void input_poll(void) {
     if (now - last_us < 1000) return;
     last_us = now;
     frank_input_poll();
+    fui_cfg_dvi_check();  // DEL at power-on (the first 6 s): DVI, its defaults saved
 }
 
 static uint8_t mouse_prev_buttons;
