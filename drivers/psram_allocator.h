@@ -12,6 +12,9 @@ void psram_restore_session(void); // Restore to marked offset
 void *psram_get_scratch_1(size_t size);
 void *psram_get_scratch_2(size_t size);
 void *psram_get_file_buffer(size_t size);
+// the 512 KB reserve at the arena's start (the game block, around the menus)
+void *psram_get_reserve(size_t size);
+void psram_add_command(void);   // ~C pmem~
 
 void psram_set_temp_mode(int enable);
 void psram_reset_temp(void);

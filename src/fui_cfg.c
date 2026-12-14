@@ -37,6 +37,8 @@ extern int keyboard_layout;                  // drivers/hid_doomkeys.c
 
 static void load(void) {
     memset(&fui_cfg, 0, sizeof(fui_cfg));
+    fui_cfg.crt_strength = 5;
+    fui_cfg.welcome = 1;
     clock_try = false;
     FIL f;
     if (f_open(&f, INI_PATH, FA_READ) != FR_OK) return;
@@ -60,6 +62,12 @@ static void load(void) {
                 if (!strcmp(v, fui_audio_names[k])) fui_cfg.audio = k;
         }
         else if (!strcmp(line, "tv")) fui_cfg.tv_pal = !strcmp(v, "pal");
+        else if (!strcmp(line, "crt")) {
+            for (int k = 0; k < FUI_CRT_COUNT; k++)
+                if (!strcmp(v, fui_crt_names[k])) fui_cfg.crt = k;
+        }
+        else if (!strcmp(line, "crt_strength")) fui_cfg.crt_strength = n < 0 ? 0 : n > 10 ? 10 : n;
+        else if (!strcmp(line, "welcome")) fui_cfg.welcome = n != 0;
         else if (!strcmp(line, "clock_try")) clock_try = n != 0;
     }
     f_close(&f);
@@ -68,10 +76,12 @@ static void load(void) {
 static bool write(bool try_mark) {
     FIL f;
     if (f_open(&f, INI_PATH, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return false;
-    f_printf(&f, "cpu_mhz=%d\npsram_mhz=%d\nshift_x=%d\nshift_y=%d\nkeyboard=%d\nautostart=%s\naudio=%s\ntv=%s\nclock_try=%d\n",
+    f_printf(&f, "cpu_mhz=%d\npsram_mhz=%d\nshift_x=%d\nshift_y=%d\nkeyboard=%d\nautostart=%s\naudio=%s\ntv=%s\n"
+                 "crt=%s\ncrt_strength=%d\nwelcome=%d\nclock_try=%d\n",
              fui_cfg.cpu_mhz, fui_cfg.psram_mhz, fui_cfg.shift_x, fui_cfg.shift_y, fui_cfg.keyboard,
              fui_cfg.autostart, fui_audio_names[fui_cfg.audio < FUI_AUDIO_COUNT ? fui_cfg.audio : 0],
-             fui_cfg.tv_pal ? "pal" : "ntsc", try_mark ? 1 : 0);
+             fui_cfg.tv_pal ? "pal" : "ntsc", fui_crt_names[fui_cfg.crt < FUI_CRT_COUNT ? fui_cfg.crt : 0],
+             fui_cfg.crt_strength, fui_cfg.welcome, try_mark ? 1 : 0);
     return f_close(&f) == FR_OK;
 }
 
@@ -104,6 +114,7 @@ static int fit_cpu(int mhz) {
 }
 
 const char *const fui_audio_names[FUI_AUDIO_COUNT] = {"auto", "hdmi", "speaker", "headphones", "hat"};
+const char *const fui_crt_names[FUI_CRT_COUNT] = {"off", "scanlines", "grille"};
 
 // "~C audio auto|hdmi|speaker|headphones|hat~": the sound output from the
 // next start, saved (the bench)

@@ -30,10 +30,10 @@ static void arena_init(void) {
     psram_size = psram_start ? n : 0;
     printf("PSRAM arena: %u KB at %p\n", (unsigned)(psram_size / 1024), psram_start);
 }
-// Reserve 512KB for scratch buffers at the beginning
-// 0-64KB: Scratch 1 (Decompression)
-// 64-128KB: Scratch 2 (Conversion)
-// 128-384KB: File Load Buffer (256KB)
+// 512 KB at the beginning, not the bump allocator's: the old scratch
+// buffers' (psram_get_scratch_*, psram_get_file_buffer, used by nothing
+// now) and the reserve: the game block put aside while the menus are shown
+// (src/idt_mem.c)
 #define SCRATCH_SIZE (512 * 1024)
 static size_t psram_offset = SCRATCH_SIZE;
 
@@ -189,6 +189,22 @@ void *psram_get_file_buffer(size_t size) {
     return psram_start + (256 * 1024);
 }
 
+
+// "~C pmem~": what the bump allocator has given
+static void cmd_pmem(const char *a) {
+    (void)a;
+    printf("pmem: arena %u KB: reserve %u KB, permanent %u of %u KB used, temporary (music) %u of %u KB\n",
+           (unsigned)(psram_size / 1024), (unsigned)(SCRATCH_SIZE / 1024), (unsigned)(psram_offset / 1024),
+           (unsigned)(PERM_SIZE / 1024), (unsigned)(psram_temp_offset / 1024), (unsigned)(TEMP_SIZE / 1024));
+}
+
+void psram_add_command(void) { frank_console_add("pmem", cmd_pmem, "the PSRAM arena: reserve, permanent, music"); }
+
+void *psram_get_reserve(size_t size) {
+    arena_init();
+    if (!psram_size || size > SCRATCH_SIZE) return NULL;
+    return psram_start;
+}
 
 void psram_free(void *ptr) {
     if (psram_size && (uintptr_t)ptr >= PSRAM_BASE && (uintptr_t)ptr < PSRAM_BASE + PSRAM_SIZE) {

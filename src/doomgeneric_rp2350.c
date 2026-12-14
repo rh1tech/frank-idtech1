@@ -13,7 +13,10 @@
 #include "doomkeys.h"
 #include "d_event.h"
 #include "m_argv.h"
+#include "i_system.h"
 #include "fui.h"
+#include "idt_ui.h"
+#include "idt_wads.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
@@ -25,20 +28,6 @@
 void __attribute__((noreturn)) platform_reboot(bool bootsel) {
     frank_reboot_clean(bootsel);
 }
-
-// Game engine type for each IWAD
-typedef enum {
-    ENGINE_DOOM = 0,
-    ENGINE_HERETIC = 1,
-    ENGINE_HEXEN = 2,
-    ENGINE_STRIFE = 3,
-} game_engine_t;
-
-typedef struct {
-    const char *filename;
-    const char *label;
-    game_engine_t engine;
-} iwad_entry_t;
 
 // External variables from i_video.c (when CMAP256 is defined)
 extern boolean palette_changed;
@@ -95,10 +84,13 @@ void DG_Init() {
     graphics_set_res(320, 240);
     graphics_set_buffer(fui_front());
     fui_cfg_apply_shift();
+    graphics_set_crt(fui_cfg.crt, fui_cfg.crt_strength);
+    idt_ui_init();
+    psram_add_command();
 
     if (fr != FR_OK) {
-        fui_shell_error("NO SD CARD", "Failed to mount the SD card.",
-                        "Insert a FAT32 card with the WADs.", "Restart once the card is in");
+        idt_ui_error("NO SD CARD", "The SD card did not mount.", "Put in a FAT32 card with the WADs.",
+                     "Restart once the card is in");
     }
 
     // Set current directory to root (required for relative paths)
@@ -113,73 +105,21 @@ void DG_Init() {
 }
 
 void DG_StartScreen(void) {
-    // All IWADs for the selector
-    static const iwad_entry_t game_iwads[] = {
-        {"doom2.wad",    "DOOM II",                ENGINE_DOOM},
-        {"doom.wad",     "The Ultimate DOOM",      ENGINE_DOOM},
-        {"doom1.wad",    "DOOM Shareware",         ENGINE_DOOM},
-        {"plutonia.wad", "Final DOOM: Plutonia",   ENGINE_DOOM},
-        {"tnt.wad",      "Final DOOM: TNT",        ENGINE_DOOM},
-        {"freedoom2.wad","Freedoom Phase 2",       ENGINE_DOOM},
-        {"freedoom1.wad","Freedoom Phase 1",       ENGINE_DOOM},
-        {"freedm.wad",   "FreeDM",                 ENGINE_DOOM},
-        {"chex.wad",     "Chex Quest",             ENGINE_DOOM},
-        {"hacx.wad",     "HACX",                   ENGINE_DOOM},
-        {"heretic.wad",  "Heretic",                ENGINE_HERETIC},
-        {"heretic1.wad", "Heretic Shareware",      ENGINE_HERETIC},
-        {"hexen.wad",    "Hexen",                  ENGINE_HEXEN},
-        {"hexdd.wad",    "Hexen: Deathkings",      ENGINE_HEXEN},
-        {"strife1.wad",  "Strife",                 ENGINE_STRIFE},
-        {"strife0.wad",  "Strife Demo",            ENGINE_STRIFE},
-    };
-    enum { N_IWADS = sizeof(game_iwads) / sizeof(game_iwads[0]) };
-
-    // Build list of available IWADs.
-    // The game engine searches in "idtech1" subdir (see d_iwad.c BuildIWADDirList),
-    // so check both root and /idtech1/ on the SD card.
-    const iwad_entry_t *available[N_IWADS];
-    fui_wad_t list[N_IWADS];
-    int available_count = 0, autostart = -1;
-    for (int i = 0; i < N_IWADS; ++i) {
-        FILINFO info;
-        char subpath[64];
-        snprintf(subpath, sizeof(subpath), "idtech1/%s", game_iwads[i].filename);
-        if (f_stat(game_iwads[i].filename, &info) == FR_OK || f_stat(subpath, &info) == FR_OK) {
-            if (!strcmp(fui_cfg.autostart, game_iwads[i].filename)) autostart = available_count;
-            available[available_count] = &game_iwads[i];
-            list[available_count] = (fui_wad_t){game_iwads[i].label, game_iwads[i].filename, NULL};
-            available_count++;
-        }
-    }
-
-    if (available_count == 0) {
-        fui_shell_error("NO WAD FOUND", "Put an IWAD (doom2.wad, heretic.wad,",
-                        "hexen.wad, strife1.wad...) in / or /idtech1", "Restart once the WAD is there");
-    }
-
-    const int selected = fui_shell_select(list, available_count, autostart,
-                                          fui_clocks_reverted ? "Clocks reset: the last start failed" : NULL);
-
-    // Set the active game engine based on the selected WAD
+    // the welcome screen and the WAD list (src/idt_ui.c), in 640x480
+    const idt_wad_t *w = idt_ui_launcher(fui_clocks_reverted ? "Clocks reset: the last start failed" : NULL);
     extern int active_game;
-    active_game = (int)available[selected]->engine;
-
+    active_game = w->engine;
+    static const char *const engine_arg[] = {"doom", "heretic", "hexen", "strife"};
     static char *new_argv[4];
-    if (available[selected]->engine == ENGINE_DOOM) {
-        new_argv[0] = (char *)"doom";
-    } else if (available[selected]->engine == ENGINE_HEXEN) {
-        new_argv[0] = (char *)"hexen";
-    } else if (available[selected]->engine == ENGINE_STRIFE) {
-        new_argv[0] = (char *)"strife";
-    } else {
-        new_argv[0] = (char *)"heretic";
-    }
+    static char path[48];
+    snprintf(path, sizeof path, "%s", idt_wad_path(w));
+    new_argv[0] = (char *)engine_arg[w->engine];
     new_argv[1] = (char *)"-iwad";
-    new_argv[2] = (char *)available[selected]->filename;
+    new_argv[2] = (char *)w->file;
     new_argv[3] = NULL;
     myargc = 3;
     myargv = new_argv;
-    dg_current_wad = available[selected]->filename;
+    dg_current_wad = w->file;
     in_game = true;
 }
 
@@ -351,6 +291,7 @@ enum {
     GP_A = FRANK_PAD_SOUTH, GP_B = FRANK_PAD_EAST, GP_X = FRANK_PAD_WEST, GP_Y = FRANK_PAD_NORTH,
     GP_LB = FRANK_PAD_L1, GP_RB = FRANK_PAD_R1, GP_LT = FRANK_PAD_L2, GP_RT = FRANK_PAD_R2,
     GP_L3 = FRANK_PAD_L3, GP_R3 = FRANK_PAD_R3, GP_BACK = FRANK_PAD_SELECT, GP_START = FRANK_PAD_START,
+    GP_HOME = FRANK_PAD_HOME,
 };
 typedef struct { uint32_t buttons; int8_t lx, ly, rx, ry; } pad_state_t;
 
@@ -363,18 +304,13 @@ typedef struct { uint32_t bit; uint8_t key; } pad_key_t;
 
 static const pad_key_t pad_game_keys[] = {
     {GP_UP, KEY_UPARROW}, {GP_DOWN, KEY_DOWNARROW}, {GP_LEFT, KEY_LEFTARROW},
-    {GP_RIGHT, KEY_RIGHTARROW}, {GP_START, KEY_ESCAPE}, {GP_BACK, KEY_F12},
+    {GP_RIGHT, KEY_RIGHTARROW}, {GP_START, KEY_ESCAPE}, {GP_BACK, KEY_F12}, {GP_HOME, KEY_F12},
 };
 static const pad_key_t pad_menu_keys[] = {  // the game's menu is open
     {GP_UP, KEY_UPARROW}, {GP_DOWN, KEY_DOWNARROW}, {GP_LEFT, KEY_LEFTARROW},
     {GP_RIGHT, KEY_RIGHTARROW}, {GP_START, KEY_ESCAPE}, {GP_BACK, KEY_F12},
     {GP_A, KEY_ENTER}, {GP_RT, KEY_ENTER}, {GP_B, KEY_BACKSPACE}, {GP_Y, 'y'}, {GP_X, 'n'},
-};
-static const pad_key_t pad_ui_keys[] = {    // the welcome screen and settings
-    {GP_UP, KEY_UPARROW}, {GP_DOWN, KEY_DOWNARROW}, {GP_LEFT, KEY_LEFTARROW},
-    {GP_RIGHT, KEY_RIGHTARROW}, {GP_A, KEY_ENTER}, {GP_RT, KEY_ENTER}, {GP_START, KEY_ENTER},
-    {GP_B, KEY_ESCAPE}, {GP_BACK, KEY_F12}, {GP_X, KEY_BACKSPACE},
-    {GP_LB, KEY_PGUP}, {GP_RB, KEY_PGDN},
+    {GP_HOME, KEY_F12},
 };
 
 static const pad_key_t *pad_held_map;
@@ -416,9 +352,12 @@ static int pad_axis(int v) {
 static bool get_pad(pad_state_t *p) {
     bool any = false;
     memset(p, 0, sizeof(*p));
+    // the console's presses (~C k NAME~, the bench) as a pad's
+    p->buttons = idt_inject_pad();
+    if (p->buttons) any = true;
     if (frank_input_pad_connected()) {
         int8_t ax[4];
-        p->buttons = frank_input_pad_usb();
+        p->buttons |= frank_input_pad_usb();   // every USB pad at once
         frank_input_pad_axes(0, ax);
         p->lx = ax[0];
         p->ly = ax[1];
@@ -429,7 +368,7 @@ static bool get_pad(pad_state_t *p) {
 #ifdef FRANK_HAS_NESPAD
     // frank-sdk's NES bits: NES A / SNES B is EAST, NES B / SNES Y SOUTH,
     // SNES A WEST, SNES X NORTH
-    const uint32_t n = frank_input_pad_nes(0);
+    const uint32_t n = frank_input_pad_nes(0) | frank_input_pad_nes(1);   // either port
     static const struct { uint32_t nes; uint32_t gp; } map[] = {
         {FRANK_PAD_UP, GP_UP}, {FRANK_PAD_DOWN, GP_DOWN}, {FRANK_PAD_LEFT, GP_LEFT},
         {FRANK_PAD_RIGHT, GP_RIGHT}, {FRANK_PAD_START, GP_START}, {FRANK_PAD_SELECT, GP_BACK},
@@ -494,20 +433,6 @@ static void pad_game_tick(void) {
     if (gamepad_swap_sticks) pad_post_joystick(jb, lx, ly, rx, look);
     else pad_post_joystick(jb, rx, ly, lx, look);
     pad_joy_sent = true;
-}
-
-// in the firmware UI: the pad as navigation keys (the left stick too)
-static void pad_ui_tick(void) {
-    uint32_t b = 0;
-    pad_state_t p;
-    if (get_pad(&p)) {
-        b = p.buttons;
-        if (p.ly < -64) b |= GP_UP;
-        if (p.ly > 64) b |= GP_DOWN;
-        if (p.lx < -64) b |= GP_LEFT;
-        if (p.lx > 64) b |= GP_RIGHT;
-    }
-    pad_keys(b, pad_ui_keys, (int)(sizeof(pad_ui_keys) / sizeof(pad_ui_keys[0])));
 }
 
 //--------------------------------------------------------------------
@@ -623,16 +548,6 @@ int DG_GetKey(int* pressed, unsigned char* key) {
     return 0;
 }
 
-// Keys for the firmware UI: no events to the engine, mouse input dropped
-int DG_UIKey(int *pressed, unsigned char *key) {
-    int dx, dy, wheel;
-    uint8_t buttons;
-    frank_input_mouse(&dx, &dy, &wheel, &buttons);
-    pad_ui_tick();
-    fui_cfg_feed();
-    return raw_key(pressed, key);
-}
-
 // I_StartTic, after the engine's events: the F12 settings window
 void I_PicoSoundReopen(void);  // src/pico/i_picosound.c
 
@@ -642,11 +557,22 @@ void DG_CheckSettings(void) {
     const uint32_t t0 = to_ms_since_boot(get_absolute_time());
     pad_post_joystick(0, 0, 0, 0, 0);  // nothing held while the game waits
     pad_joy_sent = false;
-    fui_settings_run();
-    I_PicoSoundReopen();  // a changed sound output, from now
+    // the menu over the paused game (src/idt_ui.c): the engines' memory is
+    // put aside meanwhile, the sound stops with the game
+    const bool quit = idt_ui_ingame();
+    if (quit) I_Quit();  // saves the config, back to the WAD list (restarts)
     paused_ms += to_ms_since_boot(get_absolute_time()) - t0;
-    // the engine gets its key-ups and an idle mouse; the pad's keys are
-    // released by the context change
+    // back to the game: its last frame and its whole palette, in one flip
+    fui_wait_back();
+    memcpy(fui_back(), fui_front(), FUI_W * FUI_H);
+    for (int i = 0; i < 256; i++)
+        graphics_stage_palette((uint8_t)i, (uint32_t)colors[i].r << 16 | (uint32_t)colors[i].g << 8 | colors[i].b);
+    palette_changed = false;
+    fui_game_frame(true);
+    // the keys the menus saw are not the game's; the engine gets its
+    // key-ups and an idle mouse; the pad's keys are released by the context change
+    frank_key_t ev;
+    while (frank_input_key(&ev)) {}
     synth_rd = synth_wr;
     for (int k = 0; k < 256; k++)
         if (keys_down[k >> 5] & (1u << (k & 31))) {
@@ -710,6 +636,7 @@ byte *I_ZoneBase(int *size) {
         *size = 3 * 1024 * 1024;
         ptr = psram_malloc(*size);
     }
+    printf("zone: %d KB\n", ptr ? *size / 1024 : 0);
     return (byte *)ptr;
 }
 

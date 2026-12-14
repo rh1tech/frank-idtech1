@@ -259,11 +259,24 @@ add_executable(frank-idtech1
     src/doomgeneric_rp2350.c
     src/fui_video.c
     src/fui_gfx.c
-    src/fui_input.c
-    src/fui_shell.c
-    src/fui_menu.c
     src/fui_cfg.c
     src/font6x8.c
+    src/idt_mem.c
+    src/idt_wads.c
+    src/idt_ui.c
+    src/ui_hal_pico.c
+    src/ui/gfx.c
+    src/ui/palette.c
+    src/ui/fonts.c
+    src/ui/pixfont.c
+    src/ui/theme.c
+    src/ui/ui_core.c
+    src/ui/doomlogo.c
+    src/ui/browser_view.c
+    src/ui/browser.c
+    src/ui/settings_ui.c
+    src/ui/ingame.c
+    src/ui/welcome.c
     drivers/hid_doomkeys.c
     drivers/video_hdmi.c
     drivers/psram_allocator.c
@@ -280,6 +293,8 @@ add_executable(frank-idtech1
 
 target_include_directories(frank-idtech1 PRIVATE
     src
+    src/ui
+    src/ui/fonts
     src/common
     src/pico
     src/opl
@@ -290,11 +305,22 @@ target_compile_options(frank-idtech1 PRIVATE -Ofast)
 # the line IRQ's and the prefetcher's loops must not become calls to memcpy in flash
 set_source_files_properties(drivers/video_hdmi.c PROPERTIES COMPILE_OPTIONS "-fno-tree-loop-distribute-patterns")
 
-# AF (SDIO, PIO-USB host and the USB console together) takes half: 41 ms
-if(FRANK_BOARD STREQUAL "AF")
+# AF, FZ, FN (PIO-USB host and the USB console together, AF's SDIO) take
+# half: 41 ms; AF has no SRAM for the CRT look's tables either
+if(FRANK_BOARD MATCHES "^(AF|FZ|FN)$")
     set(IDTECH_AUDIO_RING 2048)
 else()
     set(IDTECH_AUDIO_RING 4096)
+endif()
+if(FRANK_BOARD STREQUAL "AF")
+    set(IDTECH_CRT 0)
+else()
+    set(IDTECH_CRT 1)
+endif()
+# murm (plain DVI over PIO) has no 640x480 mode, which the menus are: the
+# HDMI image is plain DVI already while the sound is not on HDMI
+if(FRANK_HDMI_BACKEND STREQUAL "murm")
+    message(FATAL_ERROR "frank-idtech1: no murm images: its DVI has no 640x480 for the menus (the HDMI image is DVI unless the sound is on HDMI)")
 endif()
 
 target_compile_definitions(frank-idtech1 PRIVATE
@@ -309,9 +335,10 @@ target_compile_definitions(frank-idtech1 PRIVATE
     # core 1 runs the video interrupt and the row prefetcher only (4 KB before
     # the SDK); frank_core1_stack_used() ("~C core1~") shows what it takes
     FRANK_CORE1_STACK=6144
-    # the SRAM v2.00 had (FZ and AF overflowed by 3.8 KB on newer frank-sdk):
-    # no 640x480 line buffers (never asked for), the console's lines at 128
-    FRANK_VIDEO_NO_HIRES=1
+    # the menus are 640x480 (their screen is the game block, src/idt_mem.c);
+    # the CRT look on HSTX HDMI (frank-sdk, 7 KB of tables); the console's
+    # lines at 128
+    FRANK_VIDEO_CRT=${IDTECH_CRT}
     FRANK_CONSOLE_LINE=128
 )
 
@@ -360,5 +387,63 @@ frank_firmware(frank-idtech1 NAME idtech1_${IDTECH_OUT_NAME}_${CPU_SPEED})
 # an 8 KB main stack (as before the SDK: the SRAM is the games'), and the four
 # engines' .bss in one region: only one runs
 frank_linker_script(frank-idtech1 STACK_KB 8 BSS_OVERLAY doom_game heretic_game hexen_game strife_game)
+
+# The game block (src/idt_mem.c): the four engines' .bss overlay, then
+# their code and data in RAM at the start of .data, so that one stretch of
+# SRAM (about 385 KB) is the engines' alone. The menus' 640x480 screen lives
+# there while they are shown: before a game, the block is loaded again from
+# the flash when the WAD is chosen; over a game, it is put aside in PSRAM.
+# At the start of .data, not its end: the linker's long-branch veneers go at
+# the end, and the SDK's interrupts call through them.
+set(_ld_file ${CMAKE_CURRENT_BINARY_DIR}/frank-idtech1_memmap_frank.ld)
+file(READ ${_ld_file} _ld)
+set(_eng "*doom_game.dir* *heretic_game.dir* *hexen_game.dir* *strife_game.dir*")
+macro(_ld_replace _from _to)
+    string(FIND "${_ld}" "${_from}" _at)
+    if(_at LESS 0)
+        message(FATAL_ERROR "frank-idtech1: the game block: the SDK's linker script no longer has: ${_from}")
+    endif()
+    string(REPLACE "${_from}" "${_to}" _ld "${_ld}")
+endmacro()
+_ld_replace("        *(.time_critical*)\n" "        *(EXCLUDE_FILE(${_eng}) .time_critical*)\n")
+_ld_replace("        *(.text*)\n        . = ALIGN(4);\n        *(.rodata*)\n"
+            "        *(EXCLUDE_FILE(${_eng}) .text*)\n        . = ALIGN(4);\n        *(EXCLUDE_FILE(${_eng}) .rodata*)\n")
+_ld_replace("        *(.data*)\n        *(.sdata*)\n"
+            "        *(EXCLUDE_FILE(${_eng}) .data*)\n        *(EXCLUDE_FILE(${_eng}) .sdata*)\n")
+# the overlay out of its place after .bss
+string(FIND "${_ld}" "    /* frank-sdk BSS_OVERLAY" _ov_at)
+if(_ov_at LESS 0)
+    message(FATAL_ERROR "frank-idtech1: the game block: no BSS_OVERLAY in the SDK's linker script")
+endif()
+string(SUBSTRING "${_ld}" ${_ov_at} -1 _ov)
+string(FIND "${_ov}" "\n    } > RAM\n" _ov_end)
+math(EXPR _ov_end "${_ov_end} + 13")
+string(SUBSTRING "${_ov}" 0 ${_ov_end} _ov)
+string(REPLACE "${_ov}" "" _ld "${_ld}")
+# ... to right before .data, whose first input sections are the engines'
+_ld_replace("    .data : {\n        __data_start__ = .;\n"
+            "    . = ALIGN(8);
+    __idt_game_start__ = .;
+${_ov}    __idt_game_bss_end__ = .;
+
+    .data : {
+        __data_start__ = .;
+        /* frank-idtech1: the engines' code and data, first */
+        __idt_game_data__ = .;
+        *doom_game.dir*(.time_critical* .text* .rodata* .data* .sdata*)
+        *heretic_game.dir*(.time_critical* .text* .rodata* .data* .sdata*)
+        *hexen_game.dir*(.time_critical* .text* .rodata* .data* .sdata*)
+        *strife_game.dir*(.time_critical* .text* .rodata* .data* .sdata*)
+        . = ALIGN(8);
+        __idt_game_end__ = .;
+")
+_ld_replace("    } > RAM AT> FLASH\n\n    .tdata : {\n"
+            "    } > RAM AT> FLASH
+    __idt_game_load__ = LOADADDR(.data);
+    ASSERT(__idt_game_data__ == __idt_game_bss_end__, \"frank-idtech1: the game block is not one stretch\")
+    ASSERT(__idt_game_end__ - __idt_game_start__ >= 640 * 480 + 28 * 1024, \"frank-idtech1: the game block is smaller than the menus' screen\")
+
+    .tdata : {\n")
+file(WRITE ${_ld_file} "${_ld}")
 # the bench console's characters are keys (console_poll); ~BOOT~ ~RST~ ~C~ are the SDK's
 frank_console_wrap_getchar(frank-idtech1)
