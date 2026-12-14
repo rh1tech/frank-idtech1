@@ -61,40 +61,21 @@ if(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT FRANK_BOARD STREQUAL "M2")
     message(FATAL_ERROR "frank-idtech1: composite is on M2")
 endif()
 
-# Clocks. Overclocked: 504 MHz, or the board's highest (TW: 378). Not
-# overclocked: one 126 MHz step down, 378 MHz, or 252 where that is all the
-# output takes: PIO HDMI divides clk_sys by a whole number of 252 MHz (M1, Z0,
-# FRANK_HDMI_BACKEND=pio), and TW's 378 is already its top. Every 640x480
-# output needs clk_sys a multiple of 126 MHz. The PSRAM and flash maxima are
-# the board file's at its own tuned clock, 133 and 66 MHz at any other.
-option(IDTECH_OVERCLOCK "Overclocked (504 MHz) instead of 378 MHz" ON)
-set(_pio_hdmi OFF)
-if(FRANK_VIDEO_OUT STREQUAL "hdmi" AND (FRANK_BOARD_VIDEO_BACKEND STREQUAL "pio" OR FRANK_HDMI_BACKEND MATCHES "^(pio|murm)$"))
-    set(_pio_hdmi ON)
-endif()
-# murm (frank-sdk FRANK_HDMI_BACKEND=murm): plain DVI over PIO for the older
-# DVI monitors, no HDMI sound; its bit time is clk_sys / 252 MHz: 504, 378
-# (TW's top, a divider of 1.5) and 252
-if(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT IDTECH_OVERCLOCK)
-    # frank-sdk: composite runs at 504 MHz only (docs/gotchas/composite-504-only.md)
-    message(STATUS "frank-idtech1: composite runs at 504 MHz only: overclocked")
-    set(IDTECH_OVERCLOCK ON)
-endif()
-if(IDTECH_OVERCLOCK)
-    if(FRANK_BOARD STREQUAL "TW")
-        set(CPU_SPEED 378)
-    else()
-        set(CPU_SPEED 504)
-    endif()
+# Clocks, as frank-nes and frank-genesis: the image starts at the safe
+# clocks, 252 / 66 / 66 MHz (CPU / PSRAM / flash); the settings' clocks
+# (504 / 126 / 126 by default, src/fui_cfg.c) are put to work at the start,
+# and a start that hangs with them, or whose PSRAM fails a test, comes back
+# at the safe ones. Composite runs at 504 only (frank-sdk
+# docs/gotchas/composite-504-only.md): its clock cannot change.
+if(FRANK_VIDEO_OUT STREQUAL "composite")
+    set(CPU_SPEED 504)
+    set(IDTECH_CPU_FIXED 1)
 else()
-    if(FRANK_BOARD STREQUAL "TW" OR _pio_hdmi)
-        set(CPU_SPEED 252)
-    else()
-        set(CPU_SPEED 378)
-    endif()
+    set(CPU_SPEED 252)
+    set(IDTECH_CPU_FIXED 0)
 endif()
-# a bench build at any clock (a multiple of 126 MHz)
-set(IDTECH_CPU_MHZ "" CACHE STRING "Bench: this clock instead of the choice above")
+# a bench build at another clock (a multiple of 126 MHz)
+set(IDTECH_CPU_MHZ "" CACHE STRING "Bench: this clock instead of the safe one")
 if(IDTECH_CPU_MHZ)
     set(CPU_SPEED ${IDTECH_CPU_MHZ})
 endif()
@@ -259,11 +240,24 @@ add_executable(frank-idtech1
     src/doomgeneric_rp2350.c
     src/fui_video.c
     src/fui_gfx.c
-    src/fui_input.c
-    src/fui_shell.c
-    src/fui_menu.c
     src/fui_cfg.c
     src/font6x8.c
+    src/idt_mem.c
+    src/idt_wads.c
+    src/idt_ui.c
+    src/ui_hal_pico.c
+    src/ui/gfx.c
+    src/ui/palette.c
+    src/ui/fonts.c
+    src/ui/pixfont.c
+    src/ui/theme.c
+    src/ui/ui_core.c
+    src/ui/doomlogo.c
+    src/ui/browser_view.c
+    src/ui/browser.c
+    src/ui/settings_ui.c
+    src/ui/ingame.c
+    src/ui/welcome.c
     drivers/hid_doomkeys.c
     drivers/video_hdmi.c
     drivers/psram_allocator.c
@@ -280,6 +274,8 @@ add_executable(frank-idtech1
 
 target_include_directories(frank-idtech1 PRIVATE
     src
+    src/ui
+    src/ui/fonts
     src/common
     src/pico
     src/opl
@@ -290,11 +286,22 @@ target_compile_options(frank-idtech1 PRIVATE -Ofast)
 # the line IRQ's and the prefetcher's loops must not become calls to memcpy in flash
 set_source_files_properties(drivers/video_hdmi.c PROPERTIES COMPILE_OPTIONS "-fno-tree-loop-distribute-patterns")
 
-# AF (SDIO, PIO-USB host and the USB console together) takes half: 41 ms
-if(FRANK_BOARD STREQUAL "AF")
+# AF, FZ, FN (PIO-USB host and the USB console together, AF's SDIO) take
+# half: 41 ms; AF has no SRAM for the CRT look's tables either
+if(FRANK_BOARD MATCHES "^(AF|FZ|FN)$")
     set(IDTECH_AUDIO_RING 2048)
 else()
     set(IDTECH_AUDIO_RING 4096)
+endif()
+if(FRANK_BOARD STREQUAL "AF")
+    set(IDTECH_CRT 0)
+else()
+    set(IDTECH_CRT 1)
+endif()
+# murm (plain DVI over PIO) has no 640x480 mode, which the menus are: the
+# HDMI image is plain DVI already while the sound is not on HDMI
+if(FRANK_HDMI_BACKEND STREQUAL "murm")
+    message(FATAL_ERROR "frank-idtech1: no murm images: its DVI has no 640x480 for the menus (the HDMI image is DVI unless the sound is on HDMI)")
 endif()
 
 target_compile_definitions(frank-idtech1 PRIVATE
@@ -302,6 +309,9 @@ target_compile_definitions(frank-idtech1 PRIVATE
     PICO_MALLOC_PANIC=0
     FRANK_CPU_MHZ=${CPU_SPEED}
     FRANK_VREG=${CPU_VOLTAGE}
+    FRANK_PSRAM_MHZ=66
+    FRANK_FLASH_MHZ=66
+    IDTECH_CPU_FIXED=${IDTECH_CPU_FIXED}
     # sound rings for a game loop that mixes once a frame: 82 ms at 49.7 kHz
     # (I2S, PWM), 93 ms at 44.1 kHz (HDMI)
     FRANK_AUDIO_RING=${IDTECH_AUDIO_RING}
@@ -309,9 +319,10 @@ target_compile_definitions(frank-idtech1 PRIVATE
     # core 1 runs the video interrupt and the row prefetcher only (4 KB before
     # the SDK); frank_core1_stack_used() ("~C core1~") shows what it takes
     FRANK_CORE1_STACK=6144
-    # the SRAM v2.00 had (FZ and AF overflowed by 3.8 KB on newer frank-sdk):
-    # no 640x480 line buffers (never asked for), the console's lines at 128
-    FRANK_VIDEO_NO_HIRES=1
+    # the menus are 640x480 (their screen is the game block, src/idt_mem.c);
+    # the CRT look on HSTX HDMI (frank-sdk, 7 KB of tables); the console's
+    # lines at 128
+    FRANK_VIDEO_CRT=${IDTECH_CRT}
     FRANK_CONSOLE_LINE=128
 )
 
@@ -348,7 +359,7 @@ target_link_options(frank-idtech1 PRIVATE
     -Wl,--wrap=rename
 )
 
-# frank-sdk: the platform, the console, <board>_idtech1_<output>_<MHz>.uf2
+# frank-sdk: the platform, the console, <board>_idtech1_<output>.uf2
 # (vga: DispHSTX over HSTX; vgapio: the PIO back-end; dvi: HDMI through murm)
 set(IDTECH_OUT_NAME ${FRANK_VIDEO_OUT})
 if(FRANK_VIDEO_OUT STREQUAL "vga" AND FRANK_VGA_BACKEND STREQUAL "pio")
@@ -356,9 +367,67 @@ if(FRANK_VIDEO_OUT STREQUAL "vga" AND FRANK_VGA_BACKEND STREQUAL "pio")
 elseif(FRANK_VIDEO_OUT STREQUAL "hdmi" AND FRANK_HDMI_BACKEND STREQUAL "murm")
     set(IDTECH_OUT_NAME dvi)
 endif()
-frank_firmware(frank-idtech1 NAME idtech1_${IDTECH_OUT_NAME}_${CPU_SPEED})
+frank_firmware(frank-idtech1 NAME idtech1_${IDTECH_OUT_NAME})
 # an 8 KB main stack (as before the SDK: the SRAM is the games'), and the four
 # engines' .bss in one region: only one runs
 frank_linker_script(frank-idtech1 STACK_KB 8 BSS_OVERLAY doom_game heretic_game hexen_game strife_game)
+
+# The game block (src/idt_mem.c): the four engines' .bss overlay, then
+# their code and data in RAM at the start of .data, so that one stretch of
+# SRAM (about 385 KB) is the engines' alone. The menus' 640x480 screen lives
+# there while they are shown: before a game, the block is loaded again from
+# the flash when the WAD is chosen; over a game, it is put aside in PSRAM.
+# At the start of .data, not its end: the linker's long-branch veneers go at
+# the end, and the SDK's interrupts call through them.
+set(_ld_file ${CMAKE_CURRENT_BINARY_DIR}/frank-idtech1_memmap_frank.ld)
+file(READ ${_ld_file} _ld)
+set(_eng "*doom_game.dir* *heretic_game.dir* *hexen_game.dir* *strife_game.dir*")
+macro(_ld_replace _from _to)
+    string(FIND "${_ld}" "${_from}" _at)
+    if(_at LESS 0)
+        message(FATAL_ERROR "frank-idtech1: the game block: the SDK's linker script no longer has: ${_from}")
+    endif()
+    string(REPLACE "${_from}" "${_to}" _ld "${_ld}")
+endmacro()
+_ld_replace("        *(.time_critical*)\n" "        *(EXCLUDE_FILE(${_eng}) .time_critical*)\n")
+_ld_replace("        *(.text*)\n        . = ALIGN(4);\n        *(.rodata*)\n"
+            "        *(EXCLUDE_FILE(${_eng}) .text*)\n        . = ALIGN(4);\n        *(EXCLUDE_FILE(${_eng}) .rodata*)\n")
+_ld_replace("        *(.data*)\n        *(.sdata*)\n"
+            "        *(EXCLUDE_FILE(${_eng}) .data*)\n        *(EXCLUDE_FILE(${_eng}) .sdata*)\n")
+# the overlay out of its place after .bss
+string(FIND "${_ld}" "    /* frank-sdk BSS_OVERLAY" _ov_at)
+if(_ov_at LESS 0)
+    message(FATAL_ERROR "frank-idtech1: the game block: no BSS_OVERLAY in the SDK's linker script")
+endif()
+string(SUBSTRING "${_ld}" ${_ov_at} -1 _ov)
+string(FIND "${_ov}" "\n    } > RAM\n" _ov_end)
+math(EXPR _ov_end "${_ov_end} + 13")
+string(SUBSTRING "${_ov}" 0 ${_ov_end} _ov)
+string(REPLACE "${_ov}" "" _ld "${_ld}")
+# ... to right before .data, whose first input sections are the engines'
+_ld_replace("    .data : {\n        __data_start__ = .;\n"
+            "    . = ALIGN(8);
+    __idt_game_start__ = .;
+${_ov}    __idt_game_bss_end__ = .;
+
+    .data : {
+        __data_start__ = .;
+        /* frank-idtech1: the engines' code and data, first */
+        __idt_game_data__ = .;
+        *doom_game.dir*(.time_critical* .text* .rodata* .data* .sdata*)
+        *heretic_game.dir*(.time_critical* .text* .rodata* .data* .sdata*)
+        *hexen_game.dir*(.time_critical* .text* .rodata* .data* .sdata*)
+        *strife_game.dir*(.time_critical* .text* .rodata* .data* .sdata*)
+        . = ALIGN(8);
+        __idt_game_end__ = .;
+")
+_ld_replace("    } > RAM AT> FLASH\n\n    .tdata : {\n"
+            "    } > RAM AT> FLASH
+    __idt_game_load__ = LOADADDR(.data);
+    ASSERT(__idt_game_data__ == __idt_game_bss_end__, \"frank-idtech1: the game block is not one stretch\")
+    ASSERT(__idt_game_end__ - __idt_game_start__ >= 640 * 480 + 28 * 1024, \"frank-idtech1: the game block is smaller than the menus' screen\")
+
+    .tdata : {\n")
+file(WRITE ${_ld_file} "${_ld}")
 # the bench console's characters are keys (console_poll); ~BOOT~ ~RST~ ~C~ are the SDK's
 frank_console_wrap_getchar(frank-idtech1)

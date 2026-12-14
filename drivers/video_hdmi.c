@@ -19,6 +19,7 @@
 #include "HDMI.h"
 #include "frank/platform.h"
 #include "frank/video.h"
+#include "idt_mem.h"
 #include "pico/stdlib.h"
 #include "hardware/sync.h"
 #include <string.h>
@@ -35,6 +36,13 @@ static uint8_t rgb[256 * 3];               // the palette being staged
 static volatile int shift_x, shift_y;
 
 volatile uint32_t vh_late_rows;             // rows the prefetcher missed (SWD)
+
+// The menus' 640x480 (graphics_set_ui): the rows are the game block's
+// screen (src/idt_mem.c), in SRAM; the prefetcher rests meanwhile
+static volatile bool ui_on;
+static bool crt_ok;                         // the output has the CRT look (graphics_init)
+#define UI_W 640
+#define UI_H 480
 
 #if FRANK_VIDEO_VGA_DISPHSTX
 #define RING 1                               // frank-sdk keeps the ring (unused here)
@@ -55,6 +63,7 @@ static volatile uint32_t frames;
  * (or shifted into a scratch row). No prefetcher here. */
 static uint8_t shifted[W] __attribute__((aligned(4)));
 static const uint8_t *__not_in_flash_func(row_cb)(uint32_t row) {
+    if (ui_on) return row < UI_H ? idt_mem_screen() + row * UI_W : NULL;
     uint8_t *fb = front;
     const int y = (int)row - shift_y, sx = shift_x;
     if (!fb || y < 0 || y >= H) return NULL;
@@ -68,6 +77,7 @@ static const uint8_t *__not_in_flash_func(row_cb)(uint32_t row) {
 }
 #else
 static const uint8_t *__not_in_flash_func(row_cb)(uint32_t row) {
+    if (ui_on) return row < UI_H ? idt_mem_screen() + row * UI_W : NULL;
     last_row = (int32_t)row;
     uint8_t *fb = front;
     const int y = (int)row - shift_y;
@@ -119,6 +129,7 @@ static void __not_in_flash_func(vsync_cb)(void) {
 // buffer the vsync will switch to if a flip is asked for; a request made
 // after they were copied shows a few black rows at its top once.
 static void __not_in_flash_func(prefetch)(void) {
+    if (ui_on) return;
     const int32_t next = last_row + 1;
     uint8_t *const fb = front;
     uint8_t *const fb_next = req_go && req_buffer ? req_buffer : fb;
@@ -149,6 +160,8 @@ void graphics_init(g_out g_out) {
     frank_video_init();
     frank_video_set_row_callback(row_cb);
     frank_video_set_vsync_callback(vsync_cb);
+    extern bool frank_video_set_crt(int mode, int strength);
+    crt_ok = frank_video_set_crt(FRANK_CRT_SCANLINES, 5) && frank_video_set_crt(FRANK_CRT_OFF, 5);
     frank_launch_core1(core1_main);
 }
 
@@ -205,5 +218,43 @@ bool graphics_wait_vsync(void) {
     const absolute_time_t until = make_timeout_time_ms(50);
     while (frames == f)
         if (time_reached(until)) return false;
+    return true;
+}
+
+// ---- the menus' 640x480 ----
+
+bool graphics_set_ui(bool on) {
+    if (on == ui_on) return true;
+    // black over the change: its frame shows the other mode's rows
+    static const uint8_t black[256 * 3];
+    frank_video_set_palette(black, 3);
+    graphics_wait_vsync();
+    if (!frank_video_set_mode(on ? UI_W : W, on ? UI_H : H)) return false;
+    ui_on = on;
+    for (int s = 0; s < RING; s++) ring_row[s] = -1;   // the game's rows again from scratch
+    graphics_wait_vsync();
+    return true;
+}
+
+bool graphics_ui(void) { return ui_on; }
+
+void graphics_set_ui_palette(const uint8_t *rgb) { frank_video_set_palette(rgb, 3); }
+
+// PIO HDMI's 640x480 tables: the game block past the menus' screen, only
+// while the menus are shown (they set up anew each time the mode comes on)
+void *frank_video_hires_memory(size_t n) {
+    size_t have;
+    uint8_t *p = idt_mem_spare(&have);
+    return n <= have ? p : NULL;
+}
+
+// ---- the CRT look (frank-sdk, HSTX HDMI: frank_video_set_crt) ----
+
+
+bool graphics_crt_available(void) { return crt_ok; }
+
+bool graphics_set_crt(int mode, int strength) {
+    if (!frank_video_set_crt(mode, strength)) return false;
+    if (mode) frank_video_set_palette(rgb, 3);   // the tables from the colours shown
     return true;
 }

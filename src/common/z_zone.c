@@ -244,6 +244,9 @@ void Z_Free (void* ptr)
 //
 #define MINFRAGMENT		64
 
+// frank-idtech1: set, a Z_Malloc that does not fit returns NULL (src/idt_ui.c)
+int z_malloc_may_fail;
+
 
 void*
 Z_Malloc
@@ -283,6 +286,7 @@ Z_Malloc
         if (rover == start)
         {
             // scanned all the way around the list
+            if (z_malloc_may_fail) return NULL;   // frank-idtech1: the menus ask, and do without
             I_Error ("Z_Malloc: failed on allocation of %i bytes", size);
         }
 	

@@ -7,7 +7,7 @@
 # the sound is not on HDMI; VGA on M1/M2/PC, both back-ends on M2/PC;
 # composite on M2), overclocked and not.
 #
-# Output format: frank-idtech1_<board>_<output>_<MHz>_A_BB.uf2
+# Output format: frank-idtech1_<board>_<output>_A_BB.uf2
 #   A  = Major version
 #   BB = Minor version (zero-padded)
 #
@@ -95,18 +95,14 @@ echo "$MAJOR $MINOR" > "$VERSION_FILE"
 RELEASE_DIR="$SCRIPT_DIR/release"
 mkdir -p "$RELEASE_DIR"
 
-# Build configurations: "BOARD OUTPUT OVERCLOCK [BACKEND]". OVERCLOCK ON:
-# 504 MHz; a number: that clock. Every image at 504 and 252 MHz, composite
-# at 504 only; no 378 MHz images. VGA: hstx (DispHSTX, GPIO12-19) and pio
-# (any pins). No DVI images (the HDMI image is DVI while the sound is not on
-# HDMI). The UKTailwind (TW) is left
-# out: frank-sdk marks it unstable, it runs neither clock (378 is its top).
+# Build configurations: "BOARD OUTPUT [BACKEND]". One image each: it starts
+# at the safe clocks (252 / 66 / 66 MHz, composite 504) and runs at the
+# settings' (504 / 126 / 126 by default). VGA: hstx (DispHSTX, GPIO12-19) and
+# pio (any pins). No DVI images (the HDMI image is DVI while the sound is not
+# on HDMI). The UKTailwind (TW) is left out: frank-sdk marks it unstable.
 CONFIGS=()
-for oc in ON 252; do
-    for b in M1 M2 NA NB FZ FN Z0 PC AF OL; do CONFIGS+=("$b hdmi $oc"); done
-    CONFIGS+=("M2 vga $oc hstx" "M2 vga $oc pio" "PC vga $oc hstx" "PC vga $oc pio" "M1 vga $oc pio")
-done
-CONFIGS+=("M2 composite ON")
+for b in M1 M2 NA NB FZ FN Z0 PC AF OL; do CONFIGS+=("$b hdmi"); done
+CONFIGS+=("M2 vga hstx" "M2 vga pio" "PC vga hstx" "PC vga pio" "M1 vga pio" "M2 composite")
 
 BUILD_COUNT=0
 TOTAL_BUILDS=${#CONFIGS[@]}
@@ -116,7 +112,7 @@ echo -e "${YELLOW}Building $TOTAL_BUILDS firmware variants...${NC}"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 for config in "${CONFIGS[@]}"; do
-    read -r BOARD OUT OC BACKEND <<< "$config"
+    read -r BOARD OUT BACKEND <<< "$config"
     BUILD_COUNT=$((BUILD_COUNT + 1))
     EXTRA=()
     [[ -n "$BACKEND" ]] && EXTRA=(-DFRANK_VGA_BACKEND="$BACKEND")
@@ -128,14 +124,12 @@ for config in "${CONFIGS[@]}"; do
     fi
 
     echo ""
-    echo -e "${CYAN}[$BUILD_COUNT/$TOTAL_BUILDS] $BOARD $OUT overclock=$OC $BACKEND${NC}"
+    echo -e "${CYAN}[$BUILD_COUNT/$TOTAL_BUILDS] $BOARD $OUT $BACKEND${NC}"
 
-    CLK=(-DIDTECH_OVERCLOCK="$OC")
-    [[ "$OC" =~ ^[0-9]+$ ]] && CLK=(-DIDTECH_OVERCLOCK=OFF -DIDTECH_CPU_MHZ="$OC")
     rm -rf build
-    if cmake -S . -B build -DFRANK_BOARD="$BOARD" -DFRANK_VIDEO_OUT="$VIDEO_OUT" "${CLK[@]}" \
+    if cmake -S . -B build -DFRANK_BOARD="$BOARD" -DFRANK_VIDEO_OUT="$VIDEO_OUT" \
             "${EXTRA[@]}" -DCMAKE_BUILD_TYPE=Release > /dev/null 2>&1 && cmake --build build -j8 > /dev/null 2>&1; then
-        # build/<board>_idtech1_<output>_<MHz>.uf2 -> frank-idtech1_<board>_<output>_<MHz>_<version>.uf2
+        # build/<board>_idtech1_<output>.uf2 -> frank-idtech1_<board>_<output>_<version>.uf2
         UF2=$(ls build/*_idtech1_*.uf2 | head -1)
         NAME=$(basename "$UF2" .uf2)
         OUTPUT_NAME="frank-idtech1_${NAME/_idtech1_/_}_${VERSION}.uf2"

@@ -4,7 +4,7 @@ Official page: **[frank.rh1.tech](https://frank.rh1.tech/)** — hub for all FRA
 
 Port of idTech1 games (Doom, Heretic, Hexen, Strife) for Raspberry Pi Pico 2 (RP2350) with HDMI, VGA or composite output, SD card, PS/2 or USB keyboard/mouse, and OPL music.
 
-All four game engines are compiled into a single firmware binary. At startup, a WAD selector screen automatically detects available WAD files from the SD card and lets you choose which game to play.
+All four game engines are compiled into a single firmware binary. At startup, a welcome screen with DOOM's fire, then a 640x480 WAD list: the WADs found on the SD card, each with its own title screen (read from the WAD), its facts and a description.
 
 ## Screenshots
 
@@ -50,7 +50,7 @@ The Core 2 (C2) is an experimental board and is not supported.
 ## Features
 
 - Single firmware binary with all four id Tech 1 engines
-- WAD selector start screen with automatic WAD detection; a WAD can be set to start at boot
+- 640x480 menus: the welcome screen, the WAD list with each WAD's title screen, Settings, and a menu over the paused game (Resume, Settings, Quit); a WAD can be set to start at boot
 - 640x480 HDMI (with **HDMI audio**), plain DVI for older monitors, VGA or PAL/NTSC composite output (320x240 picture, line-doubled)
 - Sound through HDMI, an I2S DAC, PWM, the board's codec (speaker or headphone jack) or a PCM5122 DAC HAT, switchable in the settings while a game runs
 - Full OPL2 music emulation (EMU8950 with ARM assembly optimizations)
@@ -60,7 +60,8 @@ The Core 2 (C2) is an experimental board and is not supported.
 - USB gamepads: XInput (Xbox 360/One, F710 in X mode), DualShock 4, DualSense, F710 in D mode, common clones and generic HID pads; analog move, turn and look
 - NES/SNES pads on the joystick ports
 - Keyboard layouts: US, UK, German, French
-- F12 (or the pad's Back) settings window in every game, described below
+- F12 (or the pad's Back or Home) opens the menu over the game; Settings has the picture, sound, controls, gamepad, key bindings, mouse buttons and clocks
+- CRT effect on the game (scanlines or an aperture grille, every colour kept) on the HSTX HDMI boards (M2, PC, NA, NB, FZ, FN, OL)
 - Board settings in `frank-idtech1.ini` on the SD card; a clock that fails to start reverts to the build's by itself
 - Flicker-free screens: double-buffered, flipped and palette-loaded at vertical blank
 
@@ -84,23 +85,18 @@ On M1 and M2 the PSRAM chip-select pin is found from the chip package: GPIO47 on
 
 ## Firmware Files
 
-Each release has one UF2 per board, video output and clock:
+Each release has one UF2 per board and video output:
 
-`frank-idtech1_<board>_<output>_<MHz>_<version>.uf2`, for example `frank-idtech1_m2_hdmi_504_2_00.uf2`.
+`frank-idtech1_<board>_<output>_<version>.uf2`, for example `frank-idtech1_m2_hdmi_3_00.uf2`.
 
 | Output | Meaning |
 |--------|---------|
-| `hdmi` | Plain DVI, for every monitor, while the sound is on the board's DAC, PWM or codec (the default, the launcher included); HDMI with HDMI audio once F12 > Audio > Device is HDMI. Del at power-on goes back to DVI |
+| `hdmi` | Plain DVI, for every monitor, while the sound is on the board's DAC, PWM or codec (the default, the launcher included); HDMI with HDMI audio once Settings > Sound > Output is HDMI. Del at power-on goes back to DVI |
 | `vga` | VGA through the HSTX block (M2, PC): the sharper picture |
 | `vgapio` | VGA through PIO (M1, M2, PC) |
 | `composite` | PAL/NTSC composite (M2), 504 MHz only |
 
-| Clock | Meaning |
-|-------|---------|
-| `504` | Overclocked (UKTailwind: `378`, its highest) |
-| `378` | Not overclocked; `252` on PIO HDMI (M1, Z0), on `dvi` and on the UKTailwind |
-
-Take the overclocked image first; the other one is for a board that is not stable at 504 MHz.
+Every image runs at 504 / 126 / 126 MHz (CPU / PSRAM / flash) by default, set in Settings > System; a board that cannot start at them comes back at 252 / 66 / 66 by itself.
 
 ## Building
 
@@ -116,7 +112,7 @@ Take the overclocked image first; the other one is for a board that is not stabl
 git clone --recursive https://github.com/rh1tech/frank-idtech1.git
 cd frank-idtech1
 
-# one image into ./build (M2 HDMI, overclocked)
+# one image into ./build (M2 HDMI)
 ./build.sh M2
 
 # or by hand
@@ -128,11 +124,11 @@ cmake --build build -j8
 
 | Option | Description |
 |--------|-------------|
-| `-DFRANK_BOARD=M2` | The board: M1 M2 NA NB FZ FN Z0 PC TW AF OL |
+| `-DFRANK_BOARD=M2` | The board: M1 M2 NA NB FZ FN Z0 PC AF OL |
 | `-DFRANK_VIDEO_OUT=hdmi` | `hdmi`, `vga` or `composite`, where the board has it |
 | `-DFRANK_VGA_BACKEND=hstx` | VGA through `hstx` (DispHSTX, GPIO12-19) or `pio` (any pins) |
-| `-DFRANK_HDMI_BACKEND=murm` | The `dvi` images: plain DVI over PIO (murm386's driver), for older DVI monitors; no HDMI audio, 504 or 252 MHz (TW 378 or 252, Z0 378 as well) |
-| `-DIDTECH_OVERCLOCK=ON` | ON: 504 MHz (TW 378); OFF: 378 MHz (252 on PIO HDMI, DVI and TW) |
+| `-DFRANK_HDMI_BACKEND=pio` | HDMI through PIO on an HSTX board (as M1 and Z0 have it) |
+| `-DIDTECH_CPU_MHZ=504` | Development: the image's starting clock instead of the safe 252 MHz |
 | `-DFRANK_CONSOLE=usb` | Development: the native USB is a serial console (`~BOOT~` reboots into BOOTSEL) instead of the USB host |
 | `-DFRANK_SDK_PATH=...` | Another frank-sdk checkout instead of the submodule |
 
@@ -148,7 +144,7 @@ builds every board, output and clock into `release/`.
 
 ```bash
 # With device in BOOTSEL mode:
-picotool load -v -x frank-idtech1_m2_hdmi_504_2_00.uf2
+picotool load -v -x frank-idtech1_m2_hdmi_3_00.uf2
 ```
 
 Or copy the UF2 file to the `RP2350` drive that appears in BOOTSEL mode.
@@ -161,22 +157,27 @@ resetting or powering up.
 
 1. Format an SD card as FAT32
 2. Place WAD files in an `idtech1` folder
-3. The WAD selector will automatically detect all supported WADs at startup
+3. The WAD list will automatically detect all supported WADs at startup
 4. Save directories are created automatically per game
 
-The settings window saves each game's settings to its own config file, and
+Settings saves each game's settings to its own config file, and
 the board's settings to `frank-idtech1.ini` at the root of the card:
 
 | Key | Values | Meaning |
 |-----|--------|---------|
-| `cpu_mhz` | 0 (build), 252, 378, 504 | CPU clock |
-| `psram_mhz` | 0 (build), 84, 100, 133, 166 | PSRAM clock |
+| `cpu_mhz` | 252, 378, 504 (default) | CPU clock |
+| `psram_mhz` | 66, 84, 100, 126 (default), 168 | PSRAM clock at most (the board's top) |
+| `flash_mhz` | 66, 84, 100, 126 (default) | Flash clock at most (the board's top) |
 | `shift_x`, `shift_y` | -32..32 | Picture shift |
 | `keyboard` | 0 US, 1 UK, 2 German, 3 French | Keyboard layout |
 | `autostart` | a WAD file name, or empty | WAD to start at boot |
 | `audio` | `auto`, `hdmi`, `speaker`, `headphones`, `hat` | Sound output (`auto`: the board's DAC or PWM) |
 | `tv` | `pal`, `ntsc` | Composite TV system |
-| `clock_try` | 0, 1 | Set while trying new clocks; a boot that doesn't reach the WAD selector goes back to the build's clocks |
+| `crt` | `off`, `scanlines`, `grille` | The CRT effect (HSTX HDMI boards) |
+| `crt_strength` | 0..10 | How dark its scanlines are |
+| `welcome` | 0, 1 | The welcome screen at boot |
+
+The image starts at 252 / 66 / 66 MHz and moves to the clocks above (Settings > System). A start that hangs at them comes back at 252 / 66 / 66; Del held at power-on gives plain DVI, the sound on the board's output and 504 / 126 / 126 again.
 
 ### Where to Get WAD Files
 

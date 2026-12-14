@@ -32,4 +32,16 @@ bool graphics_buffer_pending(void);              // a requested flip has not hap
 uint32_t graphics_frame_count(void);
 bool graphics_wait_vsync(void);                  // false on timeout (no scanout)
 
+// The menus' 640x480: their screen is the game block (src/idt_mem.h), shown
+// from the next vertical blank through a black palette (they fade in
+// themselves); off: the game's buffers again, its palette for the caller to
+// load. false: this output has no 640x480.
+bool graphics_set_ui(bool on);
+bool graphics_ui(void);
+void graphics_set_ui_palette(const uint8_t *rgb);   // 256 RGB triplets
+// The CRT look on the game (frank-sdk FRANK_CRT_*; strength 0..10). false:
+// not on this output (only HSTX HDMI has it)
+bool graphics_set_crt(int mode, int strength);
+bool graphics_crt_available(void);
+
 #endif

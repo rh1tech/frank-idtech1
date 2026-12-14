@@ -45,43 +45,24 @@ int fui_text_ramp(int x, int y, const char *s, int max_chars, uint8_t ramp);
 // 1 px bevel: raised = lit edge top/left
 void fui_bevel(int x, int y, int w, int h, bool raised, uint8_t lt, uint8_t dk);
 
-/* ---- fui_input.c: keys for the firmware UI ---- */
-
-// next key press (Doom key code, with auto-repeat), or -1 after timeout_ms
-int fui_key(int timeout_ms);
-void fui_key_flush(void);
-
-/* ---- fui_shell.c: the welcome screen ---- */
-
-typedef struct {
-    const char *label;
-    const char *file;
-    const char *tag;
-} fui_wad_t;
-
-// the selector; returns the chosen index (the screen stays up for the load).
-// autostart >= 0: that WAD starts unless a key is pressed within 3 s;
-// notice: a line shown in the error colour, or NULL
-int fui_shell_select(const fui_wad_t *list, int n, int autostart, const char *notice);
-// an error screen that never returns
-void fui_shell_error(const char *title, const char *line1, const char *line2, const char *hint)
-    __attribute__((noreturn));
-
-/* ---- fui_menu.c: the F12 settings window ---- */
-
-void fui_settings_run(void);
-
 /* ---- fui_cfg.c: frank-idtech1.ini, the board's own settings ---- */
 
 typedef struct {
-    int cpu_mhz;          // 0: the build's
-    int psram_mhz;        // 0: the build's
+    int cpu_mhz;          // 252, 378, 504 (the safe one: the image's, FRANK_CPU_MHZ)
+    int psram_mhz;        // the PSRAM's top speed: 66 (safe) .. the board's
+    int flash_mhz;        // the flash's top speed: 66 (safe) .. the board's
     int shift_x, shift_y; // picture shift, pixels
     int keyboard;         // layout: 0 US, 1 UK, 2 DE, 3 FR
     char autostart[16];   // a WAD to start at boot, "" for the selector
     int audio;            // the sound output, from the next start: FUI_AUDIO_*
     int tv_pal;           // composite: PAL (1) or NTSC (0), from the next start
+    int crt;              // the CRT look: FUI_CRT_* (frank-sdk's FRANK_CRT_*)
+    int crt_strength;     // how dark its scanlines, 0..10
+    int welcome;          // the welcome screen at boot
 } fui_cfg_t;
+
+enum { FUI_CRT_OFF, FUI_CRT_SCANLINES, FUI_CRT_GRILLE, FUI_CRT_COUNT };
+extern const char *const fui_crt_names[FUI_CRT_COUNT];   // as the ini spells them
 
 // the sound output (frank-sdk): auto (a HAT, the DAC or PWM, as it finds
 // them), HDMI (the TV), the board's codec to its speaker or its headphone
@@ -94,7 +75,14 @@ extern const char *const fui_audio_names[FUI_AUDIO_COUNT];  // as the ini spells
 extern fui_cfg_t fui_cfg;
 extern bool fui_clocks_reverted;  // the last boot with custom clocks failed
 
-bool fui_cfg_boot(void);       // read; apply the clocks (true: remount the SD card)
+#define FUI_CPU_DEFAULT 504
+#define FUI_MEM_DEFAULT 126
+#define FUI_MEM_SAFE 66
+bool fui_cfg_boot(void);
+void fui_cfg_default_clocks(void);   // 504 / 126 / 126
+int fui_cfg_fit_cpu(int mhz);         // a clock this picture takes
+int fui_cfg_psram_top(void), fui_cfg_flash_top(void);
+void fui_cfg_dvi_check(void);         // DEL at power-on: the defaults back, saved       // read; apply the clocks (true: remount the SD card)
 void fui_cfg_boot_ok(void);    // the welcome screen is up: clocks proven
 void fui_cfg_feed(void);       // keep the boot watchdog quiet meanwhile
 bool fui_cfg_save(void);
