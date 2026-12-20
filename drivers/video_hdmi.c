@@ -250,7 +250,12 @@ bool graphics_set_ui(bool on) {
 
 bool graphics_ui(void) { return ui_on; }
 
+// the menus' colours (src/ui_hal_pico.c's, kept there): the CRT look's
+// tables are made from them while the menus are shown
+static const uint8_t *ui_rgb;
+
 void graphics_set_ui_palette(const uint8_t *rgb) {
+    ui_rgb = rgb;
 #if UI_HALF
     for (int i = 0; i < 256; i++) {
         const uint8_t *c = rgb + i * 3;
@@ -275,6 +280,8 @@ bool graphics_crt_available(void) { return crt_ok; }
 
 bool graphics_set_crt(int mode, int strength) {
     if (!frank_video_set_crt(mode, strength)) return false;
-    if (mode) frank_video_set_palette(rgb, 3);   // the tables from the colours shown
+    // the tables from the colours shown: the menus' while they are up (the
+    // game's turned Settings pink when the look was switched on there)
+    if (mode) frank_video_set_palette(ui_on && ui_rgb ? ui_rgb : rgb, 3);
     return true;
 }

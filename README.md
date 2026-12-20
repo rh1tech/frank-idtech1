@@ -4,17 +4,21 @@ Official page: **[frank.rh1.tech](https://frank.rh1.tech/)** — hub for all FRA
 
 Port of idTech1 games (Doom, Heretic, Hexen, Strife) for Raspberry Pi Pico 2 (RP2350) with HDMI, VGA or composite output, SD card, PS/2 or USB keyboard/mouse, and OPL music.
 
-All four game engines are compiled into a single firmware binary. At startup, a welcome screen with DOOM's fire, then a 640x480 WAD list: the WADs found on the SD card, each with its own title screen (read from the WAD), its facts and a description.
+All four game engines are compiled into a single firmware binary. At startup, a welcome screen (IDTECH1 lettered as the DOOM logo, over Mars in a sandstorm), then a 640x480 WAD list: the WADs found on the SD card, each with its own title screen (read from the WAD), its facts and a description. Settings (F12, or the pad's Back) and a menu over the paused game are in the same look.
 
 ## Screenshots
 
-| WAD selector | Doom II | Heretic |
+| Welcome screen | WAD selector | Paused game |
 |:---:|:---:|:---:|
-| ![WAD selector](screenshots/welcome.png) | ![Doom II](screenshots/doom.png) | ![Heretic](screenshots/heretic.png) |
-| **Hexen** | **Strife** | **Settings (F12)** |
-| ![Hexen](screenshots/hexen.png) | ![Strife](screenshots/strife.png) | ![Settings](screenshots/settings.png) |
-| **Settings: a slider** | **Settings: key bindings** | |
-| ![Audio settings](screenshots/settings_audio.png) | ![Artifact keys](screenshots/settings_keys.png) | |
+| ![Welcome screen](screenshots/welcome.png) | ![WAD selector](screenshots/wads.png) | ![Paused game](screenshots/paused.png) |
+| **Doom II** | **Heretic** | **Hexen** |
+| ![Doom II](screenshots/doom.png) | ![Heretic](screenshots/heretic.png) | ![Hexen](screenshots/hexen.png) |
+| **Strife** | **CRT effect (scanlines)** | **Settings: Picture** |
+| ![Strife](screenshots/strife.png) | ![CRT effect](screenshots/crt.png) | ![Settings: Picture](screenshots/settings.png) |
+| **Settings: Gamepad** | **Settings: System** | |
+| ![Settings: Gamepad](screenshots/settings_gamepad.png) | ![Settings: System](screenshots/settings_system.png) | |
+
+Captured from the HDMI output of a FRANK PGA rev B (v3.00).
 
 ## Supported Games
 
