@@ -13,11 +13,15 @@ message(STATUS "Game: ${GAME}")
 
 # The board: every frank-sdk board with a picture (frank-sdk/boards/*.yaml).
 # Not C2 (experimental), SL (no video), nor the run-time targets GA/GB/XT.
-set(IDTECH_BOARDS M1 M2 NA NB FZ FN Z0 PC TW AF OL)
+set(IDTECH_BOARDS M1 M2 NA NB FZ FN Z0 OP TW AF OL PB)
 set(FRANK_BOARD "M2" CACHE STRING "Board: ${IDTECH_BOARDS}")
 string(TOUPPER "${FRANK_BOARD}" FRANK_BOARD)
 if(FRANK_BOARD STREQUAL "NX")   # FRANK Next rev A, before rev B came
     set(FRANK_BOARD NA CACHE STRING "Board: ${IDTECH_BOARDS}" FORCE)
+elseif(FRANK_BOARD STREQUAL "PC")   # Olimex PICO-PC, OP in frank-sdk since the PGA boards came
+    set(FRANK_BOARD OP CACHE STRING "Board: ${IDTECH_BOARDS}" FORCE)
+elseif(FRANK_BOARD STREQUAL "PG")   # FRANK PGA rev B's first name
+    set(FRANK_BOARD PB CACHE STRING "Board: ${IDTECH_BOARDS}" FORCE)
 endif()
 if(NOT FRANK_BOARD IN_LIST IDTECH_BOARDS)
     message(FATAL_ERROR "frank-idtech1: FRANK_BOARD must be one of ${IDTECH_BOARDS}")
@@ -26,20 +30,20 @@ endif()
 # frank-sdk: the submodule, or a checkout next to it while both change
 set(FRANK_SDK_PATH "${CMAKE_CURRENT_LIST_DIR}/frank-sdk" CACHE PATH "frank-sdk checkout")
 
-# The USB ports. Where the native port is the only USB host (M1, M2, PC, NA,
-# NB, TW) it stays the keyboard/mouse/gamepad host, as before the SDK: no console
-# on M1/M2/PC (their UART0 pins are a PS/2 port), the UART on NA/NB (GPIO45/46)
+# The USB ports. Where the native port is the only USB host (M1, M2, OP, PB,
+# NA, NB, TW) it stays the keyboard/mouse/gamepad host, as before the SDK: no console
+# on M1/M2/PC/PG (their UART0 pins are a PS/2 port), the UART on NA/NB (GPIO45/46)
 # and TW (UART1, its CH340C). A bench build takes -DFRANK_CONSOLE=usb (the
 # native port is then the console, PS/2 the keyboard). Z0, FN, FZ, AF keep the
 # SDK's choice: the console on the native port, the host on PIO-USB.
 if(NOT DEFINED FRANK_CONSOLE)
-    if(FRANK_BOARD MATCHES "^(M1|M2|PC)$")
+    if(FRANK_BOARD MATCHES "^(M1|M2|OP|PB)$")
         set(FRANK_CONSOLE none CACHE STRING "Console: usb, uart or none")
     elseif(FRANK_BOARD MATCHES "^(NA|NB|TW|OL)$")
         set(FRANK_CONSOLE uart CACHE STRING "Console: usb, uart or none")
     endif()
 endif()
-if(NOT DEFINED FRANK_USB_HOST AND FRANK_BOARD MATCHES "^(M1|M2|PC|NA|NB|TW|OL)$")
+if(NOT DEFINED FRANK_USB_HOST AND FRANK_BOARD MATCHES "^(M1|M2|OP|PB|NA|NB|TW|OL)$")
     if(FRANK_CONSOLE STREQUAL "usb")
         set(FRANK_USB_HOST none CACHE STRING "USB host: native, pio or none")
     else()
@@ -50,12 +54,15 @@ endif()
 include(${FRANK_SDK_PATH}/cmake/board.cmake)
 
 # The video output (frank-sdk FRANK_VIDEO_OUT): HDMI everywhere, VGA on M1, M2
-# and PC, composite on M2. VGA has two back-ends (FRANK_VGA_BACKEND): hstx,
-# DispHSTX's time-dithered colour (the ladder on GPIO12-19: M2, PC), and pio,
+# and OP, composite on M2, the one-pin composite (cvbs) on PB. VGA has two back-ends (FRANK_VGA_BACKEND): hstx,
+# DispHSTX's time-dithered colour (the ladder on GPIO12-19: M2, OP), and pio,
 # the Murmulator's (any pins: M1's GPIO6-13 too)
-set(FRANK_VIDEO_OUT "hdmi" CACHE STRING "Video output: hdmi, vga or composite")
-if(FRANK_VIDEO_OUT STREQUAL "vga" AND NOT FRANK_BOARD MATCHES "^(M1|M2|PC)$")
-    message(FATAL_ERROR "frank-idtech1: VGA is on M1, M2 and PC")
+set(FRANK_VIDEO_OUT "hdmi" CACHE STRING "Video output: hdmi, vga, composite or cvbs")
+if(FRANK_VIDEO_OUT STREQUAL "vga" AND NOT FRANK_BOARD MATCHES "^(M1|M2|OP|PB)$")
+    message(FATAL_ERROR "frank-idtech1: VGA is on M1, M2, OP and PB")
+endif()
+if(FRANK_VIDEO_OUT STREQUAL "cvbs" AND NOT FRANK_BOARD STREQUAL "PB")
+    message(FATAL_ERROR "frank-idtech1: the one-pin composite (cvbs) is on PB")
 endif()
 if(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT FRANK_BOARD STREQUAL "M2")
     message(FATAL_ERROR "frank-idtech1: composite is on M2")
@@ -66,9 +73,17 @@ endif()
 # (504 / 126 / 126 by default, src/fui_cfg.c) are put to work at the start,
 # and a start that hangs with them, or whose PSRAM fails a test, comes back
 # at the safe ones. Composite runs at 504 only (frank-sdk
-# docs/gotchas/composite-504-only.md): its clock cannot change.
+# docs/gotchas/composite-504-only.md): its clock cannot change; nor can
+# the one-pin composite's, a multiple of its sample rate (frank-sdk
+# drivers/video/cvbs): 501 by default.
 if(FRANK_VIDEO_OUT STREQUAL "composite")
     set(CPU_SPEED 504)
+    set(IDTECH_CPU_FIXED 1)
+elseif(FRANK_VIDEO_OUT STREQUAL "cvbs")
+    # 315 exact; 444 and 501 within 1.1 kHz on the subcarrier (frank-sdk cvbs.c)
+    set(IDTECH_CVBS_MHZ 501 CACHE STRING "The one-pin composite's clock: 315, 444 or 501")
+    set(CPU_SPEED ${IDTECH_CVBS_MHZ})
+    set(FRANK_CPU_MHZ ${CPU_SPEED})   # frank-sdk's, which takes 315 unless told
     set(IDTECH_CPU_FIXED 1)
 else()
     set(CPU_SPEED 252)
@@ -79,10 +94,12 @@ set(IDTECH_CPU_MHZ "" CACHE STRING "Bench: this clock instead of the safe one")
 if(IDTECH_CPU_MHZ)
     set(CPU_SPEED ${IDTECH_CPU_MHZ})
 endif()
-if(CPU_SPEED GREATER_EQUAL 504)
+if(CPU_SPEED GREATER_EQUAL 500)   # 504, and the one-pin composite's 501
     set(CPU_VOLTAGE "VREG_VOLTAGE_1_65")
 elseif(CPU_SPEED GREATER_EQUAL 378)
     set(CPU_VOLTAGE "VREG_VOLTAGE_1_50")
+elseif(CPU_SPEED GREATER 252)
+    set(CPU_VOLTAGE "VREG_VOLTAGE_1_30")
 else()
     set(CPU_VOLTAGE "VREG_VOLTAGE_1_10")
 endif()

@@ -38,15 +38,24 @@ static volatile int shift_x, shift_y;
 volatile uint32_t vh_late_rows;             // rows the prefetcher missed (SWD)
 
 // The menus' 640x480 (graphics_set_ui): the rows are the game block's
-// screen (src/idt_mem.c), in SRAM; the prefetcher rests meanwhile
+// screen (src/idt_mem.c), in SRAM; the prefetcher rests meanwhile. On an
+// output without 640x480 (the one-pin composite: 320x240) the menus are
+// halved instead: the prefetcher makes each row from two of theirs, the
+// brightest of each 2x2 (by the menus' palette), so thin light text stays
 static volatile bool ui_on;
+#if FRANK_VIDEO_OUT_CVBS
+#define UI_HALF 1
+static volatile bool ui_half;
+static uint8_t ui_lum[256];                 // the menus' palette, as brightness
+#else
+#define UI_HALF 0                           // every other output has 640x480
+#define ui_half false
+#endif
 static bool crt_ok;                         // the output has the CRT look (graphics_init)
 #define UI_W 640
 #define UI_H 480
 
-#if FRANK_VIDEO_VGA_DISPHSTX
-#define RING 1                               // frank-sdk keeps the ring (unused here)
-#elif FRANK_VIDEO_OUT_COMPOSITE
+#if FRANK_VIDEO_OUT_COMPOSITE || FRANK_VIDEO_OUT_CVBS
 #define RING 16                              // composite: its interrupt leaves core 1 little time
 #else
 #define RING 8                               // rows; the output wants one per 63.5 us
@@ -57,44 +66,40 @@ static uint8_t *volatile ring_fb[RING];      // ... of this buffer
 static volatile int32_t last_row = -1;       // the row the output asked for last; -1: a frame starts
 static volatile uint32_t frames;
 
-#if FRANK_VIDEO_VGA_DISPHSTX
-/* VGA over DispHSTX: frank-sdk calls this from core 1's loop, ahead of the
- * scan line, and copies the row into its own SRAM ring: the PSRAM row itself
- * (or shifted into a scratch row). No prefetcher here. */
-static uint8_t shifted[W] __attribute__((aligned(4)));
 static const uint8_t *__not_in_flash_func(row_cb)(uint32_t row) {
-    if (ui_on) return row < UI_H ? idt_mem_screen() + row * UI_W : NULL;
-    uint8_t *fb = front;
-    const int y = (int)row - shift_y, sx = shift_x;
-    if (!fb || y < 0 || y >= H) return NULL;
-    const uint8_t *src = fb + y * W;
-    if (!sx) return src;
-    for (int x = 0; x < W; x++) {
-        const int sx0 = x - sx;
-        shifted[x] = sx0 >= 0 && sx0 < W ? src[sx0] : 0;
-    }
-    return shifted;
-}
-#else
-static const uint8_t *__not_in_flash_func(row_cb)(uint32_t row) {
-    if (ui_on) return row < UI_H ? idt_mem_screen() + row * UI_W : NULL;
+    if (ui_on && !ui_half) return row < UI_H ? idt_mem_screen() + row * UI_W : NULL;
     last_row = (int32_t)row;
-    uint8_t *fb = front;
-    const int y = (int)row - shift_y;
+    uint8_t *fb = ui_half ? idt_mem_screen() : front;
+    const int y = ui_half ? (int)row : (int)row - shift_y;
     if (!fb || y < 0 || y >= H) return NULL;  // black
     const int s = row % RING;
     if (ring_row[s] == (int32_t)row && ring_fb[s] == fb) return ring[s];
     vh_late_rows++;                          // not prefetched: never PSRAM here
     return NULL;
 }
+
+#if UI_HALF
+static void __not_in_flash_func(fill_half)(uint8_t *d, uint32_t row) {
+    const uint8_t *a = idt_mem_screen() + 2 * row * UI_W, *b = a + UI_W;
+    for (int x = 0; x < W; x++, a += 2, b += 2) {
+        uint8_t p = a[0], q = a[1], r = b[0], t = b[1];
+        if (ui_lum[q] > ui_lum[p]) p = q;
+        if (ui_lum[t] > ui_lum[r]) r = t;
+        d[x] = ui_lum[r] > ui_lum[p] ? r : p;
+    }
+}
+#else
+#define fill_half(d, row) ((void)0)
 #endif
 
 static void __not_in_flash_func(fill_row)(int s, uint32_t row, uint8_t *fb) {
-    const int y = (int)row - shift_y, sx = shift_x;
+    const int y = ui_half ? (int)row : (int)row - shift_y, sx = ui_half ? 0 : shift_x;
     uint32_t *d = (uint32_t *)ring[s];
     ring_row[s] = -1;
     __dmb();
-    if (y < 0 || y >= H) {
+    if (ui_half) {
+        fill_half(ring[s], row);
+    } else if (y < 0 || y >= H) {
         for (int i = 0; i < W / 4; i++) d[i] = 0;
     } else if (!sx) {
         const uint32_t *src = (const uint32_t *)(fb + y * W);
@@ -129,10 +134,10 @@ static void __not_in_flash_func(vsync_cb)(void) {
 // buffer the vsync will switch to if a flip is asked for; a request made
 // after they were copied shows a few black rows at its top once.
 static void __not_in_flash_func(prefetch)(void) {
-    if (ui_on) return;
+    if (ui_on && !ui_half) return;
     const int32_t next = last_row + 1;
-    uint8_t *const fb = front;
-    uint8_t *const fb_next = req_go && req_buffer ? req_buffer : fb;
+    uint8_t *const fb = ui_half ? idt_mem_screen() : front;
+    uint8_t *const fb_next = ui_half ? fb : req_go && req_buffer ? req_buffer : fb;
     for (int k = 0; k < RING - 1; k++) {
         int32_t row = next + k;
         uint8_t *b = fb;
@@ -148,11 +153,10 @@ static void __not_in_flash_func(prefetch)(void) {
 
 static void __not_in_flash_func(core1_main)(void) {
     for (int s = 0; s < RING; s++) ring_row[s] = -1;
-#if FRANK_VIDEO_VGA_DISPHSTX
-    frank_video_run(NULL);      // frank-sdk fills its own ring from row_cb
-#else
+    // VGA (DispHSTX) too: frank-sdk calls row_cb in its line interrupt, where
+    // a PSRAM row made the lines late once the game ran (core 0 on the PSRAM
+    // at 504 / 126 MHz): the monitor lost the signal
     frank_video_run(prefetch);  // the output's interrupt on this core
-#endif
 }
 
 void graphics_init(g_out g_out) {
@@ -229,7 +233,15 @@ bool graphics_set_ui(bool on) {
     static const uint8_t black[256 * 3];
     frank_video_set_palette(black, 3);
     graphics_wait_vsync();
-    if (!frank_video_set_mode(on ? UI_W : W, on ? UI_H : H)) return false;
+    // no 640x480: halved on the 320x240 the output has
+    const bool half = on && !frank_video_set_mode(UI_W, UI_H);
+    if (half && !frank_video_set_mode(W, H)) return false;
+    if (!on && !frank_video_set_mode(W, H)) return false;
+#if UI_HALF
+    ui_half = half;
+#else
+    if (half) return false;
+#endif
     ui_on = on;
     for (int s = 0; s < RING; s++) ring_row[s] = -1;   // the game's rows again from scratch
     graphics_wait_vsync();
@@ -238,7 +250,15 @@ bool graphics_set_ui(bool on) {
 
 bool graphics_ui(void) { return ui_on; }
 
-void graphics_set_ui_palette(const uint8_t *rgb) { frank_video_set_palette(rgb, 3); }
+void graphics_set_ui_palette(const uint8_t *rgb) {
+#if UI_HALF
+    for (int i = 0; i < 256; i++) {
+        const uint8_t *c = rgb + i * 3;
+        ui_lum[i] = (uint8_t)((c[0] * 77 + c[1] * 150 + c[2] * 29) >> 8);
+    }
+#endif
+    frank_video_set_palette(rgb, 3);
+}
 
 // PIO HDMI's 640x480 tables: the game block past the menus' screen, only
 // while the menus are shown (they set up anew each time the mode comes on)

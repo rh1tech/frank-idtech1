@@ -226,7 +226,6 @@ static void set_flash(int v) { fui_cfg.flash_mhz = mem_mhz[v]; }
 static bool flash_ok(int v) { return mem_mhz[v] <= fui_cfg_flash_top(); }
 static bool cpu_changeable(void) { return !IDTECH_CPU_FIXED; }
 static void reset_clocks(void) { fui_cfg_default_clocks(); }
-static int get_audio(void) { return fui_cfg.audio; }
 static void set_audio(int v) { fui_cfg.audio = v; }
 /* the outputs this board has. The HAT by its board file, not by asking the
  * bus: its I2C pins may be the PS/2 port (Z0), probed while it runs. */
@@ -242,6 +241,10 @@ static bool audio_ok(int v) {
     default: return false;
     }
 }
+/* an output this image has not (HDMI on a VGA or composite image, the card's
+ * ini written by the HDMI one) shows as AUTO, which is what plays; the ini
+ * keeps it until another is chosen */
+static int get_audio(void) { return audio_ok(fui_cfg.audio) ? fui_cfg.audio : FUI_AUDIO_ANALOG; }
 static bool is_composite(void) { return !strcmp(frank_video_backend(), "composite"); }
 static int get_tv(void) { return fui_cfg.tv_pal; }
 static void set_tv(int v) { fui_cfg.tv_pal = v; }

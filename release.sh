@@ -3,9 +3,9 @@
 # release.sh - Build release variants of frank-idtech1
 #
 # Creates UF2 files for every frank-sdk board with a picture (M1 M2 NA NB FZ FN
-# Z0 PC TW AF OL), each output it has (HDMI, plain DVI on the same image while
-# the sound is not on HDMI; VGA on M1/M2/PC, both back-ends on M2/PC;
-# composite on M2), overclocked and not.
+# Z0 OP TW AF OL PB), each output it has (HDMI, plain DVI on the same image
+# while the sound is not on HDMI; VGA on M1/M2/PC, both back-ends on M2/PC;
+# composite on M2; the one-pin composite on PB), overclocked and not.
 #
 # Output format: frank-idtech1_<board>_<output>_A_BB.uf2
 #   A  = Major version
@@ -101,8 +101,8 @@ mkdir -p "$RELEASE_DIR"
 # pio (any pins). No DVI images (the HDMI image is DVI while the sound is not
 # on HDMI). The UKTailwind (TW) is left out: frank-sdk marks it unstable.
 CONFIGS=()
-for b in M1 M2 NA NB FZ FN Z0 PC AF OL; do CONFIGS+=("$b hdmi"); done
-CONFIGS+=("M2 vga hstx" "M2 vga pio" "PC vga hstx" "PC vga pio" "M1 vga pio" "M2 composite")
+for b in M1 M2 NA NB FZ FN Z0 OP AF OL; do CONFIGS+=("$b hdmi"); done
+CONFIGS+=("M2 vga hstx" "M2 vga pio" "OP vga hstx" "OP vga pio" "M1 vga pio" "M2 composite" "PB cvbs")
 
 BUILD_COUNT=0
 TOTAL_BUILDS=${#CONFIGS[@]}

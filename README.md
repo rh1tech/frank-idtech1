@@ -38,10 +38,11 @@ The firmware is built on [frank-sdk](https://github.com/rh1tech/frank-sdk), and 
 | FZ | FRANK Z0 | HDMI | TLV320 codec (speaker or jack), PCM5122 HAT, HDMI | USB (PIO-USB) |
 | FN | FRANK Nano | HDMI | HDMI | USB (PIO-USB) |
 | Z0 | [Waveshare RP2350-PiZero](https://www.waveshare.com/rp2350-pizero.htm) | HDMI (PIO) | I2S DAC module, PCM5122 HAT, PWM, HDMI | USB (PIO-USB socket), PS/2, NES/SNES |
-| PC | [Olimex PICO-PC](https://www.olimex.com/Products/MicroPython/PICO/PICO-PC/) with a Pico 2 | HDMI, VGA (HSTX or PIO) | PWM, HDMI | USB, PS/2, NES/SNES |
+| OP | [Olimex PICO-PC](https://www.olimex.com/Products/MicroPython/PICO/PICO-PC/) with a Pico 2 | HDMI, VGA (HSTX or PIO) | PWM, HDMI | USB, PS/2, NES/SNES |
 | TW | [UKTailwind Pico Computer 3](https://github.com/UKTailwind/Pico-Computer-3) | HDMI | PCM5102A, HDMI | USB (on-board hub), PS/2 |
 | AF | [Adafruit Fruit Jam](https://www.adafruit.com/product/6200) | HDMI | TLV320 codec, HDMI | USB (PIO-USB) |
 | OL | [Olimex RP2350pc](https://www.olimex.com/Products/RaspberryPi/PICO/RP2350pc/) | HDMI | ES8311 codec, HDMI | USB (on-board hub) |
+| PB | FRANK PGA rev B (2.00): a PGA2350 on the M2 pinout | one-pin composite (NTSC); HDMI and VGA as M2 | I2S DAC | USB, PS/2 |
 
 The pins of each board are in frank-sdk's board pages: [docs/boards](https://github.com/rh1tech/frank-sdk/tree/main/docs/boards).
 
@@ -61,7 +62,7 @@ The Core 2 (C2) is an experimental board and is not supported.
 - NES/SNES pads on the joystick ports
 - Keyboard layouts: US, UK, German, French
 - F12 (or the pad's Back or Home) opens the menu over the game; Settings has the picture, sound, controls, gamepad, key bindings, mouse buttons and clocks
-- CRT effect on the game (scanlines or an aperture grille, every colour kept) on the HSTX HDMI boards (M2, PC, NA, NB, FZ, FN, OL)
+- CRT effect on the game (scanlines or an aperture grille, every colour kept) on the HSTX HDMI boards (M2, OP, NA, NB, FZ, FN, OL)
 - Board settings in `frank-idtech1.ini` on the SD card; a clock that fails to start reverts to the build's by itself
 - Flicker-free screens: double-buffered, flipped and palette-loaded at vertical blank
 
@@ -92,9 +93,10 @@ Each release has one UF2 per board and video output:
 | Output | Meaning |
 |--------|---------|
 | `hdmi` | Plain DVI, for every monitor, while the sound is on the board's DAC, PWM or codec (the default, the launcher included); HDMI with HDMI audio once Settings > Sound > Output is HDMI. Del at power-on goes back to DVI |
-| `vga` | VGA through the HSTX block (M2, PC): the sharper picture |
-| `vgapio` | VGA through PIO (M1, M2, PC) |
+| `vga` | VGA through the HSTX block (M2, OP): the sharper picture |
+| `vgapio` | VGA through PIO (M1, M2, OP) |
 | `composite` | PAL/NTSC composite (M2), 504 MHz only |
+| `cvbs` | NTSC colour composite from one pin (PB, GPIO30), at 501 MHz (`-DIDTECH_CVBS_MHZ=315` for the exact colour carrier, or 444); the menus are halved to its 320x240 |
 
 Every image runs at 504 / 126 / 126 MHz (CPU / PSRAM / flash) by default, set in Settings > System; a board that cannot start at them comes back at 252 / 66 / 66 by itself.
 
@@ -124,8 +126,8 @@ cmake --build build -j8
 
 | Option | Description |
 |--------|-------------|
-| `-DFRANK_BOARD=M2` | The board: M1 M2 NA NB FZ FN Z0 PC AF OL |
-| `-DFRANK_VIDEO_OUT=hdmi` | `hdmi`, `vga` or `composite`, where the board has it |
+| `-DFRANK_BOARD=M2` | The board: M1 M2 NA NB FZ FN Z0 OP AF OL PB |
+| `-DFRANK_VIDEO_OUT=hdmi` | `hdmi`, `vga`, `composite` or `cvbs`, where the board has it |
 | `-DFRANK_VGA_BACKEND=hstx` | VGA through `hstx` (DispHSTX, GPIO12-19) or `pio` (any pins) |
 | `-DFRANK_HDMI_BACKEND=pio` | HDMI through PIO on an HSTX board (as M1 and Z0 have it) |
 | `-DIDTECH_CPU_MHZ=504` | Development: the image's starting clock instead of the safe 252 MHz |

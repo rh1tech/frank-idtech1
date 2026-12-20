@@ -81,8 +81,12 @@ void DG_Init() {
     // game opens the sound: the launcher is plain DVI too, or a DVI monitor
     // that refuses the data islands shows nothing before the game
     frank_video_set_dvi(fui_cfg.audio != FUI_AUDIO_HDMI);
+#if FRANK_VIDEO_OUT_VGA || FRANK_VIDEO_OUT_COMPOSITE || FRANK_VIDEO_OUT_CVBS
+    printf("video: %s (sound setting: %s)\n", frank_video_backend(), fui_audio_names[fui_cfg.audio]);
+#else
     printf("video: %s (sound setting: %s)\n", fui_cfg.audio != FUI_AUDIO_HDMI || frank_video_dvi_forced() ? "DVI" : "HDMI",
            fui_audio_names[fui_cfg.audio]);
+#endif
     graphics_set_res(320, 240);
     graphics_set_buffer(fui_front());
     fui_cfg_apply_shift();

@@ -607,7 +607,7 @@ static void I_Pico_ShutdownSound(void)
 static int open_output(bool again) {
     int (*open)(frank_audio_out_t, uint32_t) = again ? frank_audio_switch : frank_audio_init;
     int out = -1;
-#if !FRANK_VIDEO_OUT_VGA && !FRANK_VIDEO_OUT_COMPOSITE
+#if !FRANK_VIDEO_OUT_VGA && !FRANK_VIDEO_OUT_COMPOSITE && !FRANK_VIDEO_OUT_CVBS
     if (fui_cfg.audio == FUI_AUDIO_HDMI) out = open(FRANK_AUDIO_HDMI, HDMI_AUDIO_RATE);
 #endif
     static const frank_audio_out_t pick[FUI_AUDIO_COUNT] = {
@@ -619,7 +619,7 @@ static int open_output(bool again) {
         out = open(pick[fui_cfg.audio], PICO_SOUND_SAMPLE_FREQ);
     // the board's DAC or PWM; HDMI on a board with neither (FN)
     if (out < 0) out = open(FRANK_AUDIO_AUTO, PICO_SOUND_SAMPLE_FREQ);
-#if FRANK_VIDEO_OUT_VGA || FRANK_VIDEO_OUT_COMPOSITE
+#if FRANK_VIDEO_OUT_VGA || FRANK_VIDEO_OUT_COMPOSITE || FRANK_VIDEO_OUT_CVBS
     if (out == FRANK_AUDIO_HDMI) out = -1;  // nothing carries it
 #endif
     hdmi_out = out == FRANK_AUDIO_HDMI;

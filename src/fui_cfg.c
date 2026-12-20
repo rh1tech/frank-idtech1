@@ -141,7 +141,10 @@ static bool is_safe(void) {
 // board file's flash read delay at its own clock and flash speed, the rule's
 // at any other
 static void set_clocks(int cpu, int psram, int flash) {
-    const unsigned v = cpu >= 504 ? VREG_VOLTAGE_1_65 : cpu >= 378 ? VREG_VOLTAGE_1_50 : VREG_VOLTAGE_1_10;
+    const unsigned v = cpu >= 500   ? VREG_VOLTAGE_1_65   // 504, the one-pin composite's 501
+                       : cpu >= 378 ? VREG_VOLTAGE_1_50
+                       : cpu > 252  ? VREG_VOLTAGE_1_30   // the one-pin composite's 315
+                                    : VREG_VOLTAGE_1_10;
     int rx = -1;
 #if defined(FRANK_BOARD_FLASH_RXDELAY) && defined(FRANK_BOARD_FLASH_MHZ)
     if (cpu == FRANK_BOARD_CPU_MHZ && flash >= FRANK_BOARD_FLASH_MHZ) rx = FRANK_BOARD_FLASH_RXDELAY;

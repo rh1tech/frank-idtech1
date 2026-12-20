@@ -144,7 +144,9 @@ uint32_t idt_inject_pad(void) {
 /* the device a button was last pressed on: 0 none yet, 1 a pad, 2 a keyboard */
 static int last_dev;
 
-bool ui_hal_text_crisp(void) { return !strcmp(frank_video_backend(), "composite"); }
+bool ui_hal_text_crisp(void) {
+    return !strcmp(frank_video_backend(), "composite") || !strcmp(frank_video_backend(), "cvbs");
+}
 
 bool ui_hal_kbd_hints(void) {
     if (last_dev) return last_dev == 2;
