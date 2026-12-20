@@ -100,8 +100,10 @@ static void draw_footer(void) {
     gfx_target(NULL);
 }
 
-/* the detail at level 0..15 (0: nothing), its picture's palette faded with it */
-static void draw_detail(int detail_for, int level) {
+/* the detail at level 0..15 (0: nothing), its picture's palette faded with
+ * it; show: that palette on the screen now (not while it still has the
+ * last screen's picture: the fade-in shows it) */
+static void draw_detail(int detail_for, int level, bool show) {
     ui_back_restore(BV_DETAIL_RECT);
     if (level > 0 && detail_for >= 0 && detail_for < nwads) {
         bv_t v = view(detail_for);
@@ -112,6 +114,7 @@ static void draw_detail(int detail_for, int level) {
         text_level_max(15);
         gfx_target(NULL);
     }
+    if (!show) return;
     pal_begin();
     int k = level * 256 / 15;
     pal_fade(ART_BASE, ART_COLORS, RGB_PAGE, k);
@@ -139,7 +142,7 @@ browser_result_t browser_run(const idt_wad_t *const *list, int n, int *chosen, b
     int detail_for = sel, level = 15, target = 15;
     draw_list();
     draw_footer();
-    draw_detail(detail_for, level);
+    draw_detail(detail_for, level, false);
     ui_show(0);
     ui_present();
     ui_fade_in(14);
@@ -229,7 +232,7 @@ browser_result_t browser_run(const idt_wad_t *const *list, int n, int *chosen, b
 
         if (list_dirty) draw_list();
         if (footer_dirty) draw_footer();
-        if (detail_dirty) draw_detail(detail_for, level);
+        if (detail_dirty) draw_detail(detail_for, level, true);
         ui_hal_wait_vblank();
         if (list_dirty) ui_copy_rect(BV_LIST_RECT);
         if (footer_dirty) ui_copy_rect(BV_FOOTER_RECT);

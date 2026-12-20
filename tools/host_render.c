@@ -162,7 +162,7 @@ int main(int argc, char **argv) {
     pio = getenv("FN_PIO") != NULL;
     ui_init();
 
-    static const step_t s_welcome[] = {{70, 0, "welcome"}, {75, UI_BTN_A, NULL}, {-1, 0, NULL}};
+    static const step_t s_welcome[] = {{70, 0, "welcome"}, {150, 0, "welcome_gust"}, {155, UI_BTN_A, NULL}, {-1, 0, NULL}};
     run(s_welcome);
     welcome_run("M2", "3.00", "504 / 168 / 126 MHz");
 
