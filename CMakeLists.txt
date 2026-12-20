@@ -426,7 +426,8 @@ string(REPLACE "${_ov}" "" _ld "${_ld}")
 _ld_replace("    .data : {\n        __data_start__ = .;\n"
             "    . = ALIGN(8);
     __idt_game_start__ = .;
-${_ov}    __idt_game_bss_end__ = .;
+${_ov}    . = ALIGN(8);   /* .data's alignment: the overlay ends where its largest engine's .bss does (GCC 12: Hexen's, 4 short) */
+    __idt_game_bss_end__ = .;
 
     .data : {
         __data_start__ = .;
