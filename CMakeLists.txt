@@ -334,8 +334,9 @@ target_compile_definitions(frank-idtech1 PRIVATE
     FRANK_AUDIO_RING=${IDTECH_AUDIO_RING}
     FRANK_HDMI_AUDIO_RING=${IDTECH_AUDIO_RING}
     # core 1 runs the video interrupt and the row prefetcher only (4 KB before
-    # the SDK); frank_core1_stack_used() ("~C core1~") shows what it takes
-    FRANK_CORE1_STACK=6144
+    # the SDK); frank_core1_stack_used() ("~C core1~") shows what it takes:
+    # 276 bytes on HSTX HDMI after the menus, three games and the CRT look
+    FRANK_CORE1_STACK=3072
     # the menus are 640x480 (their screen is the game block, src/idt_mem.c);
     # the CRT look on HSTX HDMI (frank-sdk, 7 KB of tables); the console's
     # lines at 128
