@@ -7,7 +7,9 @@
 # while the sound is not on HDMI; VGA on M1/M2/PC, both back-ends on M2/PC;
 # composite on M2; the one-pin composite on PB), overclocked and not.
 #
-# Output format: frank-idtech1_<board>_<output>_A_BB.uf2
+# Output format (frank-neogeo's): <board>_frank-idtech1_A_BB.uf2 for HDMI,
+# every board's default; <board>_frank-idtech1-<output>_A_BB.uf2 for the
+# others (vga, vgapio, composite, cvbs)
 #   A  = Major version
 #   BB = Minor version (zero-padded)
 #
@@ -129,10 +131,14 @@ for config in "${CONFIGS[@]}"; do
     rm -rf build
     if cmake -S . -B build -DFRANK_BOARD="$BOARD" -DFRANK_VIDEO_OUT="$VIDEO_OUT" \
             "${EXTRA[@]}" -DCMAKE_BUILD_TYPE=Release > /dev/null 2>&1 && cmake --build build -j8 > /dev/null 2>&1; then
-        # build/<board>_idtech1_<output>.uf2 -> frank-idtech1_<board>_<output>_<version>.uf2
+        # build/<board>_idtech1_<output>.uf2 -> <board>_frank-idtech1[-<output>]_<version>.uf2
         UF2=$(ls build/*_idtech1_*.uf2 | head -1)
         NAME=$(basename "$UF2" .uf2)
-        OUTPUT_NAME="frank-idtech1_${NAME/_idtech1_/_}_${VERSION}.uf2"
+        B=${NAME%%_idtech1_*}
+        O=${NAME##*_idtech1_}
+        SUFFIX=""
+        [[ "$O" != hdmi ]] && SUFFIX="-$O"
+        OUTPUT_NAME="${B}_frank-idtech1${SUFFIX}_${VERSION}.uf2"
         cp "$UF2" "$RELEASE_DIR/$OUTPUT_NAME"
         echo -e "  ${GREEN}✓ Success${NC} → release/$OUTPUT_NAME"
     else
@@ -149,6 +155,6 @@ echo -e "${GREEN}Release build complete!${NC}"
 echo ""
 echo "Release files in: $RELEASE_DIR/"
 echo ""
-ls -la "$RELEASE_DIR"/frank-idtech1_*_${VERSION}.uf2 2>/dev/null | awk '{print "  " $9 " (" $5 " bytes)"}'
+ls -la "$RELEASE_DIR"/*_frank-idtech1*_${VERSION}.uf2 2>/dev/null | awk '{print "  " $9 " (" $5 " bytes)"}'
 echo ""
 echo -e "Version: ${CYAN}${MAJOR}.$(printf '%02d' $MINOR)${NC}"

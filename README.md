@@ -92,11 +92,11 @@ On M1 and M2 the PSRAM chip-select pin is found from the chip package: GPIO47 on
 
 Each release has one UF2 per board and video output:
 
-`frank-idtech1_<board>_<output>_<version>.uf2`, for example `frank-idtech1_m2_hdmi_3_00.uf2`.
+`<board>_frank-idtech1_<version>.uf2` for HDMI, every board's default, for example `m2_frank-idtech1_3_00.uf2`; `<board>_frank-idtech1-<output>_<version>.uf2` for the others, for example `m2_frank-idtech1-vga_3_00.uf2`.
 
 | Output | Meaning |
 |--------|---------|
-| `hdmi` | Plain DVI, for every monitor, while the sound is on the board's DAC, PWM or codec (the default, the launcher included); HDMI with HDMI audio once Settings > Sound > Output is HDMI. Del at power-on goes back to DVI |
+| (none) | HDMI: plain DVI, for every monitor, while the sound is on the board's DAC, PWM or codec (the default, the launcher included); HDMI with HDMI audio once Settings > Sound > Output is HDMI. Del at power-on goes back to DVI |
 | `vga` | VGA through the HSTX block (M2, OP): the sharper picture |
 | `vgapio` | VGA through PIO (M1, M2, OP) |
 | `composite` | PAL/NTSC composite (M2), 504 MHz only |
