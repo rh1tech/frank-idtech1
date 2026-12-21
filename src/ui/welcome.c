@@ -37,7 +37,6 @@
 
 #define LOGO_Y 92                  /* the letters' top at the middle */
 #define SUB_Y 222
-#define PRESS_Y 292
 #define HORIZON 300
 #define FOOT1_Y 436                /* frank-nes's: the version, the board, its clocks */
 #define FOOT2_Y 456                /* and the author */
@@ -236,10 +235,6 @@ static void outlined_center(const font_t *f, int y, const char *s, uint8_t ramp)
     text_draw(f, x, y, s, ramp);
 }
 
-/* PRESS START: in the background (the storm goes round it), its one colour
- * pulsing through the palette */
-#define C_PRESS C_SPARE1
-
 void welcome_run(const char *board, const char *version, const char *clocks) {
     palette();
     landscape(ui_bg);
@@ -256,7 +251,6 @@ void welcome_run(const char *board, const char *version, const char *clocks) {
     snprintf(foot, sizeof foot, "v%s  \xC2\xB7  %s  \xC2\xB7  %s", version, board, clocks);
     outlined_center(&font_small, FOOT1_Y, foot, RAMP_TEXT);
     outlined_center(&font_small, FOOT2_Y, "\xC2\xA9 2024-2026 Mikhail Matveev, https://rh1.tech", RAMP_TEXT);
-    pix_draw_center(GFX_W / 2, PRESS_Y, ui_hal_kbd_hints() ? "PRESS ENTER" : "PRESS START", 3, C_PRESS, NULL, C_BLACK);
     gfx_target(NULL);
     memcpy(ui_back, ui_bg, GFX_W * GFX_H);
     for (int i = 0; i < N_DUST; i++) grain_new(&dust[i], true), dust[i].ox = -1;
@@ -273,9 +267,6 @@ void welcome_run(const char *board, const char *version, const char *clocks) {
         const int t = f % 180, swell = t < 90 ? t : 180 - t;   /* 0..90 */
         const int gust = 220 + swell * 3;                      /* 220..490 */
         drift += 2 + swell / 30;
-        /* PRESS START glows and dims */
-        const int ph = f % 64, glow = ph < 32 ? ph : 64 - ph;   /* 0..32 */
-        pal_set(C_PRESS, pal_mix(0x6A3C06, RGB_GOLD, 64 + glow * 6));
         ui_show(f < 16 ? ui_ease_io(f + 1, 16) : 256);
         ui_hal_wait_vblank();
         clouds_step(fb, f & 3, drift, 60 + swell * 2);

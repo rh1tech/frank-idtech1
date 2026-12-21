@@ -92,7 +92,7 @@ On M1 and M2 the PSRAM chip-select pin is found from the chip package: GPIO47 on
 
 Each release has one UF2 per board and video output:
 
-`<board>_frank-idtech1_<version>.uf2` for HDMI, every board's default, for example `m2_frank-idtech1_3_00.uf2`; `<board>_frank-idtech1-<output>_<version>.uf2` for the others, for example `m2_frank-idtech1-vga_3_00.uf2`.
+`<board>_frank-idtech1_<version>.uf2` for HDMI, every board's default, for example `m2_frank-idtech1_3_01.uf2`; `<board>_frank-idtech1-<output>_<version>.uf2` for the others, for example `m2_frank-idtech1-vga_3_01.uf2`.
 
 | Output | Meaning |
 |--------|---------|
@@ -150,7 +150,7 @@ builds every board, output and clock into `release/`.
 
 ```bash
 # With device in BOOTSEL mode:
-picotool load -v -x frank-idtech1_m2_hdmi_3_00.uf2
+picotool load -v -x m2_frank-idtech1_3_01.uf2
 ```
 
 Or copy the UF2 file to the `RP2350` drive that appears in BOOTSEL mode.

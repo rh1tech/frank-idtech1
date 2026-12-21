@@ -1,6 +1,6 @@
 /*
  * frank-idtech1 — the welcome screen: IDTECH1 lettered as the DOOM logo is,
- * over a Martian landscape in a sandstorm, PRESS START blinking; the
+ * over a Martian landscape in a sandstorm; the
  * version, the board, its clocks and the author at the foot.
  *
  * Copyright (c) 2026 Mikhail Matveev <xtreme@rh1.tech>
