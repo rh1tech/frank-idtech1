@@ -16,61 +16,61 @@
     "en": {
       "excerpt": "Four Doom-engine games in one firmware.",
       "summary": "Four Doom-engine games in one firmware. It finds out which game to run from the WAD file on the SD card.",
-      "history": "idTech1 — better known as the \"DOOM engine\" — appeared in 1993 and became the most influential first-person engine of the 1990s. It powered DOOM, Raven's Heretic and Hexen, and Rogue Entertainment's Strife, then fueled an enormous mod and source-port community after John Carmack open-sourced the code in 1997. frank-idtech1 keeps that lineage alive: the same engine, the same WAD format, running on a microcontroller.",
+      "history": "Doom came out in December 1993 and changed games: suddenly every studio wanted a shooter like it. Heretic, Hexen and Strife were built on the same engine. id Software published the source code in 1997, and people have been putting Doom on everything ever since.",
       "highlights": [
-        "Four classic idTech1 engines linked into a single binary via per-engine symbol prefixes.",
-        "WAD picker at boot reads the SD card.",
-        "HDMI 320×240 video output via PIO.",
-        "OPL2 music via EMU8950; I2S audio output.",
-        "PS/2 keyboard and mouse, USB HID keyboard and mouse."
+        "Doom, Doom II, Final Doom, Heretic, Hexen and Strife.",
+        "Full games and the free shareware versions.",
+        "HDMI, VGA or a TV, depending on the board.",
+        "Original music and sound effects.",
+        "USB or PS/2 keyboard and mouse."
       ]
     },
     "ru": {
       "excerpt": "Четыре игры на движке Doom в одной прошивке.",
       "summary": "Четыре игры на движке Doom в одной прошивке. Какую запускать, она узнаёт по WAD-файлу на SD-карте.",
-      "history": "Движок idTech1, известный как «движок DOOM», был представлен в 1993 году и стал одним из наиболее значимых FPS-движков 1990-х годов. На нём были выпущены DOOM, Heretic и Hexen студии Raven Software, а также Strife от Rogue Entertainment. После публикации исходного кода Джоном Кармаком в 1997 году вокруг движка сформировалось обширное сообщество модов и source-портов. Прошивка frank-idtech1 сохраняет совместимость с оригинальным движком и форматом WAD.",
+      "history": "Doom вышел в декабре 1993 года и всё перевернул: свой такой же шутер захотели все. На том же движке сделаны Heretic, Hexen и Strife. В 1997-м id Software открыла исходный код, и с тех пор Doom запускают на чём угодно.",
       "highlights": [
-        "Четыре движка idTech1, объединённые в одну прошивку с раздельными символьными префиксами.",
-        "Выбор WAD-файла при загрузке выполняется с SD-карты.",
-        "Вывод изображения HDMI 320×240 через PIO.",
-        "Музыка в формате OPL2 (через EMU8950); вывод звука по I2S.",
-        "Поддержка PS/2-клавиатуры и мыши, USB HID-клавиатуры и мыши."
+        "Doom, Doom II, Final Doom, Heretic, Hexen и Strife.",
+        "Полные версии и бесплатные shareware.",
+        "HDMI, VGA или телевизор — смотря какая плата.",
+        "Оригинальная музыка и звуки.",
+        "Клавиатура и мышь USB или PS/2."
       ]
     },
     "uk": {
       "excerpt": "Чотири гри на рушії Doom в одній прошивці.",
       "summary": "Чотири гри на рушії Doom в одній прошивці. Яку запускати, вона дізнається з WAD-файлу на SD-картці.",
-      "history": "Рушій idTech1, відомий як «рушій DOOM», було представлено 1993 року, і він став одним із найбільш значущих FPS-рушіїв 1990-х років. На ньому було випущено DOOM, Heretic та Hexen студії Raven Software, а також Strife від Rogue Entertainment. Після публікації вихідного коду Джоном Кармаком 1997 року навколо рушія сформувалася велика спільнота модів та source-портів. Прошивка frank-idtech1 зберігає сумісність з оригінальним рушієм та форматом WAD.",
+      "history": "Doom вийшов у грудні 1993 року і все перевернув: такий самий шутер захотіли всі. На тому самому рушії зроблено Heretic, Hexen і Strife. 1997-го id Software відкрила вихідний код, і відтоді Doom запускають на чому завгодно.",
       "highlights": [
-        "Чотири рушії idTech1, об’єднані в одну прошивку з роздільними символьними префіксами.",
-        "Вибір WAD-файлу при завантаженні виконується з SD-карти.",
-        "Виведення зображення HDMI 320×240 через PIO.",
-        "Музика у форматі OPL2 (через EMU8950); виведення звуку по I2S.",
-        "Підтримка PS/2-клавіатури та миші, USB HID-клавіатури та миші."
+        "Doom, Doom II, Final Doom, Heretic, Hexen і Strife.",
+        "Повні версії та безплатні shareware.",
+        "HDMI, VGA або телевізор — залежно від плати.",
+        "Оригінальна музика і звуки.",
+        "Клавіатура й миша USB або PS/2."
       ]
     },
     "be": {
       "excerpt": "Чатыры гульні на рухавіку Doom у адной прашыўцы.",
       "summary": "Чатыры гульні на рухавіку Doom у адной прашыўцы. Якую запускаць, яна даведваецца з WAD-файла на SD-картцы.",
-      "history": "Рухавік idTech1, вядомы як «рухавік DOOM», быў прадстаўлены ў 1993 годзе і стаў адным з найбольш значных FPS-рухавікоў 1990-х гадоў. На ім былі выпушчаны DOOM, Heretic і Hexen студыі Raven Software, а таксама Strife ад Rogue Entertainment. Пасля публікацыі зыходнага кода Джонам Кармакам у 1997 годзе вакол рухавіка сфармавалася вялікая супольнасць модаў і source-партоў. Прашыўка frank-idtech1 захоўвае сумяшчальнасць з арыгінальным рухавіком і фарматам WAD.",
+      "history": "Doom выйшаў у снежні 1993 года і ўсё перавярнуў: такі ж шутар захацелі ўсе. На тым жа рухавіку зроблены Heretic, Hexen і Strife. У 1997-м id Software адкрыла зыходны код, і з таго часу Doom запускаюць на чым заўгодна.",
       "highlights": [
-        "Чатыры рухавікі idTech1, аб’яднаныя ў адну прашыўку з раздзельнымі сімвальнымі прэфіксамі.",
-        "Выбар WAD-файла пры загрузцы выконваецца з SD-карты.",
-        "Вывад выявы HDMI 320×240 праз PIO.",
-        "Музыка ў фармаце OPL2 (праз EMU8950); вывад гуку па I2S.",
-        "Падтрымка PS/2-клавіятуры і мышы, USB HID-клавіятуры і мышы."
+        "Doom, Doom II, Final Doom, Heretic, Hexen і Strife.",
+        "Поўныя версіі і бясплатныя shareware.",
+        "HDMI, VGA або тэлевізар — у залежнасці ад платы.",
+        "Арыгінальная музыка і гукі.",
+        "Клавіятура і мыш USB або PS/2."
       ]
     },
     "de": {
       "excerpt": "Vier Spiele mit der Doom-Engine in einer Firmware.",
       "summary": "Vier Spiele mit der Doom-Engine in einer Firmware. Welches startet, erkennt sie an der WAD-Datei auf der SD-Karte.",
-      "history": "idTech1 — besser bekannt als „DOOM-Engine“ — erschien 1993 und wurde zur einflussreichsten First-Person-Engine der 1990er. Sie trieb DOOM, Ravens Heretic und Hexen sowie Rogue Entertainments Strife an und brachte nach der Veröffentlichung des Quellcodes durch John Carmack 1997 eine riesige Mod- und Source-Port-Community hervor. frank-idtech1 hält diese Linie am Leben: dieselbe Engine, dasselbe WAD-Format, lauffähig auf einem Mikrocontroller.",
+      "history": "Doom erschien im Dezember 1993, und danach wollte jedes Studio so einen Shooter haben. Heretic, Hexen und Strife nutzen dieselbe Engine. 1997 gab id Software den Quellcode frei, und seitdem bringen Leute Doom auf allem zum Laufen.",
       "highlights": [
-        "Vier klassische idTech1-Engines in einem einzigen Binary, getrennt durch Symbolpräfixe pro Engine.",
-        "WAD-Auswahl beim Boot von der SD-Karte.",
-        "HDMI-Video in 320×240 über PIO.",
-        "OPL2-Musik via EMU8950; I2S-Audio.",
-        "PS/2-Tastatur und -Maus, USB-HID-Tastatur und -Maus."
+        "Doom, Doom II, Final Doom, Heretic, Hexen und Strife.",
+        "Vollversionen und die kostenlosen Shareware-Fassungen.",
+        "HDMI, VGA oder Fernseher, je nach Platine.",
+        "Musik und Geräusche des Originals.",
+        "Tastatur und Maus über USB oder PS/2."
       ]
     }
   },
