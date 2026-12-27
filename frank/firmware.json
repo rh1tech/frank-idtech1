@@ -88,10 +88,10 @@
       "controls": "PS/2 or USB keyboard and mouse, USB or NES/SNES pad. F12: settings.",
       "cover": "cover.png",
       "coverCredit": {
-        "source": "[File:Doom_cover_art.jpg](https://en.wikipedia.org/wiki/File:Doom_cover_art.jpg)",
-        "author": "id Software",
-        "licence": "box art, copyright id Software, used for identification",
-        "notes": "DOOM (1993) PC box front, 256x380; mkcover image mode"
+        "source": "`frank-idtech1/frank/screens/screen1.png`",
+        "author": "Mikhail Matveev",
+        "licence": "the picture in it: the game's or system's owners, used for identification",
+        "notes": "the firmware's own screen; screenshot mode"
       }
     }
   ]
